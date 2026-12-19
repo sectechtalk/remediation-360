@@ -1,6 +1,6 @@
 # r360 Deployments lane
 
-Status: built 2026-11-12, not yet run against a real target. First target: the Federation 360 lab tenant (`your-org/f-360`, `lab/terraform`).
+Status: built 2026-11-12, not yet run against a real target. First target: the Federation 360 lab tenant (`your-org/f360`, `lab/terraform`).
 
 The Deployments lane is a second lane next to device remediations. It is for configuration that lives as Terraform, such as an
 Entra tenant's app registrations, groups and test users. **r360 stays the control plane and GitHub Actions does the running.**
@@ -39,7 +39,7 @@ session and any r360 role. Apply never starts from a button: only a merge starts
   reviewers while four-eyes is off; add them later to turn on a second person without changing r360.
 - **r360's GitHub App tokens are narrowed** to one target repository and one action each time. The merge is pinned to the
   planned commit, so a push after the plan makes GitHub refuse the merge.
-- **No paid services.** Plans and applies run on GitHub-hosted runners. State can live in HCP Terraform's free tier. The target
+- **No paid services.** Plans and applies run on the GitHub-hosted runners. State can live in HCP Terraform's free tier. The target
   tenant needs no Azure subscription or resource group: the azuread provider only talks to Microsoft Graph.
 
 ## Set up a target (the Federation 360 lab)
@@ -53,21 +53,21 @@ Create two app registrations in the lab tenant (or one, if you accept the plan r
 | `f360-lab-deployer` | `<prefix>:environment:lab` | what `lab/terraform` needs (the f-360 bootstrap grants it) |
 
 Issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`. `<prefix>` is what
-`tools/Set-R360DeployTargets.ps1` prints. `f-360` was created after 2026-07-15, so GitHub uses the immutable form
-`repo:sectechtalk@<owner id>/f-360@<repo id>`; a name-form subject would not match.
+`tools/Set-R360DeployTargets.ps1` prints. The repo (`f360`, named `f-360` until 2026-12-04) was created after 2026-07-15, so GitHub uses the immutable form
+`repo:sectechtalk@<owner id>/f360@<repo id>`; a name-form subject would not match.
 
 ### 2. GitHub settings
 - `your-org/r360` > Settings > Actions > General > Access: **Accessible from repositories owned by the user 'your-org'**,
   so private repos can call the reusable workflow.
-- `your-org/f-360` > Settings > Environments > `lab`: deployment branches **main only**, no required reviewers.
-- `your-org/f-360` > Settings > Secrets and variables > Actions: variables `LAB_TENANT_ID`, `LAB_CLIENT_ID` (apply),
+- `your-org/f360` > Settings > Environments > `lab`: deployment branches **main only**, no required reviewers.
+- `your-org/f360` > Settings > Secrets and variables > Actions: variables `LAB_TENANT_ID`, `LAB_CLIENT_ID` (apply),
   `LAB_PLAN_CLIENT_ID` (plan), `LAB_TFVARS_JSON` (a JSON object such as `{"lab_user_upns":["..."]}`),
   `TF_CLOUD_ORGANIZATION`; secret `TF_API_TOKEN`. In HCP Terraform set the workspace execution mode to **Local**.
 - The r360 GitHub App (`r360-github-app`): add **Actions: Read and write** (for Run plan / Check drift; everything else works
-  with the current permissions), then add `f-360` to the installation's repositories.
+  with the current permissions), then add `f360` to the installation's repositories.
 
 ### 3. Caller workflow in the target repo
-`.github/workflows/lab.yml` in `your-org/f-360` becomes:
+`.github/workflows/lab.yml` in `your-org/f360` becomes:
 
 ```yaml
 name: Lab tenant (Terraform)
@@ -125,7 +125,7 @@ The `run-name` starting with `r360:<kind>` tells r360 what each run was. The reu
 Write `deploy-targets.json` (not committed; it holds no secrets) and run the tool:
 
 ```json
-{ "version": 1, "targets": [ { "id": "f360-lab", "name": "Federation 360 lab", "repo": "your-org/f-360", "branch": "main",
+{ "version": 1, "targets": [ { "id": "f360-lab", "name": "Federation 360 lab", "repo": "your-org/f360", "branch": "main",
   "workflow": "lab.yml", "environment": "lab", "tenantId": "<lab tenant id>", "path": "lab/terraform" } ] }
 ```
 

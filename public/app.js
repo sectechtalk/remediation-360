@@ -1,4 +1,5 @@
 import { renderTable } from './table.js';
+import { portalLinks, portalLink } from './portal-links.js';
 import { createChangesUi } from './changes.js';
 import { createDeploymentsUi } from './deployments.js';
 import { createRequestsUi } from './requests.js';
@@ -6,9 +7,13 @@ import { createServiceNowUi } from './servicenow.js';
 import { createGuideUi } from './guide.js';
 import { createEmergencyUi } from './emergency.js';
 import { createOffboardUi, RETURN_KEY } from './offboard.js';
+import { createGroupsUi } from './groups.js';
+import { createFeedbackUi } from './feedback.js';
+import { createNewHireUi } from './newhire.js';
 import { markChaosAuto } from './chaos.js';
 import { busy, leaving, installPressFeedback } from './busy.js';
 import { installPageSections } from './page-sections.js';
+import { installFavorites } from './favorites.js';
 
 // Each dataset has exactly one home page (no duplicated data).
 const STUBS = { rollouts: ['Rollouts', 3, 'Canary run on DEVICE01, widen, retire, certificate profile management.'] };
@@ -55,13 +60,21 @@ const servicenowUi = createServiceNowUi({ el, api, view, fmtTime });
 const guideUi = createGuideUi({ el, pill, view });
 const emergencyUi = createEmergencyUi({ el, pill, api, view, fmtTime, session });
 const offboardUi = createOffboardUi({ el, pill, api, view, fmtTime, session });
+const groupsUi = createGroupsUi({ el, pill, api, view, fmtTime, session });
+const feedbackUi = createFeedbackUi({ el, api, view });
+const newHireUi = createNewHireUi({ el, view });
 const VIEWS = {
+  start: () => newHireUi.start(),
+  setup: () => newHireUi.setup(),
   overview: () => guideUi.overview(),
   paths: () => guideUi.paths(),
   support: () => guideUi.support(),
   licenses: () => guideUi.licenses(),
+  signing: () => guideUi.signing(),
+  feedback: arg => feedbackUi.page(arg),
   emergency: arg => emergencyUi.page(arg),
   offboard: () => offboardUi.page(),
+  groups: () => groupsUi.page(),
   deployments: () => deploymentsUi.deployments(),
   requests: () => requestsUi.requests(),
   servicenow: () => servicenowUi.page(),
@@ -136,8 +149,9 @@ const VIEWS = {
       el('h2', { textContent: 'Your access' }),
       kv({ 'Signed in as': `${me.user.name} (${me.user.upn})`, 'Object id': me.user.oid, 'r360 roles (approvers.json)': me.approversError ? `ERROR: ${me.approversError}` : (me.roles.join(', ') || 'none') }),
       el('h2', { textContent: 'PIM status' }),
-      el('p', {}, pill(pim.gate.ok ? 'Ready' : (s.settings.pimMode === 'enforce' ? 'Blocked' : 'Warning'), pim.gate.ok ? 'ok' : 'warn'), ` ${pim.gate.text} `, el('a', { className: 'btn', href: pim.activateUrl, target: '_blank', rel: 'noopener', textContent: 'Open PIM activation' })),
+      el('p', {}, pill(pim.gate.ok ? 'Ready' : (s.settings.pimMode === 'enforce' ? 'Blocked' : 'Warning'), pim.gate.ok ? 'ok' : 'warn'), ` ${pim.gate.text}`),
       pimTbl,
+      portalLinks(el, portalLink(el, pim.activateUrl, 'Open PIM activation')),
       el('h2', { textContent: 'Configuration' }), kv(s.settings));
     renderTable(pimTbl, { rows: pim.rows, columns: [
       { key: 'role', label: 'Role', width: 240 }, { key: 'state', label: 'State', width: 120 },
@@ -259,11 +273,11 @@ function installButtonFeedback() {
   const signout = document.querySelector('form[action="/auth/signout"]');
   signout?.addEventListener('submit', () => leaving(signout.querySelector('button'), 'Signing out…'));
 }
-// A request link from Federation 360 (#offboard/... or #emergency/device?...) or HeatMap 360's Chaos Monkey page
-// (#new/chaos-<ID>?from=heatmap-360) must survive sign-in and Elevate to write, which both come back to /. It is kept
+// A request link from Federation 360 (#offboard/... or #emergency/device?...), HeatMap 360's Chaos Monkey page
+// (#new/chaos-<ID>?from=heatmap-360) or another 360 app's Feature requests link (#feedback/<app name>) must survive sign-in and Elevate to write, which both come back to /. It is kept
 // for this tab only and used once.
-const HANDOFF = /^#((offboard|emergency)\/|new\/chaos-)/;
-const RESTORE = /^#(offboard(\/|$)|emergency\/|new\/chaos-)/; // also the bare Offboard page, for its own Elevate to write button
+const HANDOFF = /^#((offboard|emergency|feedback)\/|new\/chaos-)/;
+const RESTORE = /^#(offboard(\/|$)|groups$|(emergency|feedback)\/|new\/chaos-)/; // also the bare Offboard page, for its own Elevate to write button
 function keepHandoff() {
   try { markChaosAuto(location.hash, document.referrer, sessionStorage); } catch { /* storage blocked: the form opens and you press Create */ }
   try {
@@ -284,6 +298,8 @@ export async function boot() {
   renderWrite(me, b);
   if (me.fourEyes === 'testing') b.append(el('div', { className: 'banner testing', textContent: 'TESTING MODE: four-eyes is not enforced (self-approval allowed and audited).' }));
   if (me.approversError) b.append(el('div', { className: 'banner warn', textContent: `approvers.json problem: ${me.approversError}. Writes fail closed.` }));
+  // Favorite pages (star by each page title, bar at the top) and the Hide menu button.
+  if (!document.getElementById('favorites-bar')) installFavorites(document);
   addEventListener('hashchange', route);
   route();
 }

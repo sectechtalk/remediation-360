@@ -6,18 +6,25 @@ It is for the people who write and approve remediation scripts for the fleet.
 Design: [docs/remediation-360-design.md](docs/remediation-360-design.md). Exchange 360 config snapshots stored by r360: [docs/ex360-snapshots.md](docs/ex360-snapshots.md). Phase 2 plan: [docs/phase2-plan.md](docs/phase2-plan.md).
 How-to guides: [docs/guides/](docs/guides/README.md) (fast or slow path, what is supported, device requirements, email-driven change requests, ServiceNow).
 
-r360 opens on **New hire > Overview**, written for someone new to Intune, Defender, GitHub and CI/CD. The rail groups
-every page in four sections:
+r360 opens on **Orientation > Overview**, written for someone new to Intune, Defender, GitHub and CI/CD. The rail groups
+every page in five sections:
 
 | Section | Pages |
 |---|---|
-| New hire | Overview (the default page), Fast or slow path, What works where, Licenses by feature |
+| New hire | Start here, Project setup, Feature requests |
+| Orientation | Overview (the default page), Fast or slow path, What works where, Licenses by feature |
 | Change | Remediations, Changes, Deployments, Change requests, ServiceNow, Action Templates |
 | Roll out | Rollouts (Phase 3, not built yet), Fleet, Emergency, Offboard, Certificates |
 | Govern | Audit, Settings |
 
 Every page has its own URL (`#overview`, `#emergency`, ...), so Back, refresh and shared links work. Light and dark follow
-the operating system, with a toggle in the rail. The 360 app switcher at the top of the rail opens the other 360 apps.
+the operating system, with a toggle in the rail, in a copper-tinted palette that no other 360 app shares (every text and
+status colour keeps 4.5:1 contrast). The 360 app switcher at the top of the rail opens the other 360 apps (Entity,
+HeatMap, Federation, Certificates and Exchange 360).
+**Favorites:** the star next to every page title pins that page to a Favorites bar at the top of the page; each chip has
+an × to unpin it and the chip for the page on screen is highlighted. **Hide menu** hides the rail so the page takes the
+full width (**Show menu** brings it back); at phone width the rail stays a drawer behind **Menu**. Both are remembered in
+this browser.
 Every button that starts work shows a spinner and a specific label at once (Searching ServiceNow..., Merging...,
 Approving...), cannot be clicked twice, counts seconds after 3 seconds, then shows the result or the exact error. Instant
 buttons say what they did (Copied, Download started, Opened in a new tab). Busy buttons are solid copper with a spinner
@@ -35,6 +42,16 @@ ones you opened.
 ## What it does today (Phases 0, 1, 2 and 4 done)
 
 ### New hire
+- **Start here** (`#start`): your first hour in r360 and what each menu section is for.
+- **Project setup** (`#setup`): how r360 runs on this PC (http://localhost:3660, `Install-R360Local.ps1 -Update -Apply`
+  after a merge, `-Status`) and what each part needs: the container, sign-in, write sessions, Emergency and bootstrap.
+- **Feature requests** (`#feedback`): any signed-in r360 user files a feature request or bug report as an `R360-CHG`
+  ticket, with no r360 role and no PIM. **App it is about** picks Remediation 360, any app allowed to file tickets, or a
+  linked app (Active Directory 360, Certificates 360, Federation 360, HeatMap 360). `#feedback/<app name>` preselects
+  the app and survives sign-in, so the linked apps (which have no token for r360's API) open this page. See
+  [Feature requests from the 360 apps](#feature-requests-from-the-360-apps).
+
+### Orientation
 - **Overview**: what r360 does and does not do, the seven steps every change follows (ask, write, review, sign, canary,
   promote, watch), each linked to the page where it happens, and a first-week checklist.
 - **Fast or slow path**: when to act on one PC now through Defender (Emergency) and when to ship a reviewed fix to many PCs
@@ -86,7 +103,9 @@ Not built: Intune on-demand remediation (Track 2) and live response.
 ### Offboard: end one person's access now (identity)
 Federation 360's **User lookup** finds every app a person can reach and how long they could still get in. Its
 **Disable user everywhere** and **Remove from one app** buttons open r360's **Offboard** page (`#offboard/...`) with the
-request filled in; the link survives sign-in and **Elevate to write**. r360 does the writes, as the signed-in operator,
+request filled in; the link survives sign-in and **Elevate to write** (the Offboard page has its own
+**Elevate to write** button, greyed out with the reason when elevation is not allowed, and returns to Offboard after the
+write sign-in). r360 does the writes, as the signed-in operator,
 with the operator's own delegated token from the write session. Federation 360 stays read-only and re-reads afterwards.
 
 - **Disable user everywhere**: disable the account, revoke sign-in sessions (refresh tokens stop at once), run
@@ -107,6 +126,24 @@ with the operator's own delegated token from the write session. Federation 360 s
 - Device containment for a leaver's PC uses **Emergency**: Federation 360 opens `#emergency/device?name=<device>&action=isolate`
   with the device name filled in, and the usual second-person approval applies.
 - Not live-tested yet: the permissions above have not been consented, so every Graph call so far ran against test fakes.
+
+### Group requests (every new group, approved before r360 creates it)
+
+Aaron, 2026-12-12: "I want ALL group creation to go through a workflow that will generate the proper parameters to one-shot
+create a group ... sent to r360 for approval. Once approved on r360, r360 then does the group creation." Full write-up:
+[docs/group-requests.md](docs/group-requests.md).
+
+- **Decision tree**, shared: `public/widgets/group-builder.js` (served at `/widgets/group-builder.js` with CORS for
+  `R360_WIDGET_ORIGINS`). Entity 360's Create a group page and r360's **Group requests** page both draw it; r360's server
+  validates every request with the same file. It ends in one of six types: PIM role-assignable group, security group, AD
+  group (contoso.example), Microsoft 365 group (+ Team), mail-enabled security group, distribution list.
+- **Filing**: Entity 360 posts `POST /api/group-requests` with the person's token (scope `GroupRequests.Create`); r360's page
+  posts `/api/groups`. Each request is audited (`group.*`) and filed as an R360-CHG change whose body carries the one-shot PowerShell.
+- **Approval**: `groupApprover` or `admin` role in `approvers.json`, in a write session. Four-eyes follows `R360_FOUR_EYES`.
+- **Creation**, as the approver (delegated only): Microsoft Graph for security, PIM and Microsoft 365 groups; Exchange Online
+  through PowerShell 7 in r360's image for distribution lists and mail-enabled security groups; AD groups are handed to a
+  domain admin, then **Confirm synced**. Every step is audited and the group is read back.
+- Setup: `tools/Set-R360GroupRequests.ps1 -Apply` (`-LockSelfService` also stops users creating groups themselves).
 
 ### Deployments lane (Terraform through GitHub Actions)
 A second lane for configuration kept as Terraform, such as a test tenant's app registrations and groups. r360 is the control
@@ -131,12 +168,29 @@ query pasted from a ServiceNow list view. Each result shows the r360 change requ
 **Create issue** to open one linked to the item. The ServiceNow password is a Key Vault secret read at run time. Details:
 [docs/servicenow.md](docs/servicenow.md); setup script: `tools/Set-R360ServiceNow.ps1`.
 
+### Feature requests from the 360 apps
+Every 360 app's Feature requests page files into r360 as an ordinary `r360-change` issue titled
+`[R360-CHG-<n>] <app> bug: ...` or `... feature: ...`, audited before and after like **Get change number**.
+- **Shared form:** r360 serves the **File a ticket** form (`public/widgets/ticket-form.js`: type, title, short
+  description, details, the page it is about, a draft kept in the host's storage). Entity 360 imports it
+  and draw it in their own page with their own CSS. CORS on that file allows only the origins in `R360_WIDGET_ORIGINS`
+  (default `http://localhost:3600`); the form adds no inline style or script.
+- **API:** `POST /api/tickets`, mounted before the browser sign-in. The calling app's server sends the person's own Entra
+  token for r360-web with the delegated scope `Tickets.Create` (admin consent granted once, so nobody sees a prompt or
+  elevates). r360 checks signature, tenant, issuer, audience and scope, names the app from the token's client ID (`azp`),
+  and refuses any app that is not Entity 360 (built in) or listed in `R360_TICKET_APPS`. `/api/e360/tickets` still works
+  for older Entity 360 builds. The route is off while change requests are off.
+- **Setup:** `tools/Set-R360E360Tickets.ps1` (dry run unless `-Apply`) exposes `Tickets.Create` on r360-web while keeping
+  its existing scopes, grants it to the calling app with admin consent, writes `R360_URL` and `R360_TICKETS_SCOPE` into
+  that app's `.env`, and for an app other than Entity 360 (`-AppName`) adds it to `R360_TICKET_APPS`. Details:
+  [docs/e360-tickets.md](docs/e360-tickets.md).
+
 ### Action Templates (placeholder)
 Named actions (often a script) that will run on items from a ServiceNow query. The page and the `actionTemplates` field in
 the queries file exist; r360 shows the templates but does not run them yet.
 
 ### Chaos Monkey templates (from HeatMap 360)
-77 read-only tests that prove a hardening setting is really in force, in three tiers: 19 active probes, 23 checks of the
+79 read-only tests that prove a hardening setting is really in force, in three tiers: 21 active probes, 23 checks of the
 machine itself and 35 checks of AD objects (LAPS, Kerberos and RC4, SMB and NTLM, AD CS, Entra sync and AD hygiene).
 HeatMap 360's Chaos Monkey page links to `#new/chaos-<ID>`, which opens New remediation filled in with that test; it
 then goes through the normal change pipeline (canary group first). Each test only reads and asks, never changes the
@@ -223,6 +277,8 @@ pwsh -File tools/Set-R360RulesetAppOnly.ps1 -WhatIf   # App-only merge (S7); -Re
 pwsh -File tools/Set-R360DeployTargets.ps1 -Path ./deploy-targets.json -WhatIf  # Deployments lane targets
 pwsh -File tools/Set-R360ChangeRequests.ps1                 # Change requests (dry run; -Apply to set up, -SetApiKey for in-app summaries)
 pwsh -File tools/Set-R360ServiceNow.ps1                     # ServiceNow search (dry run; -Apply to set up)
+pwsh -File tools/Set-R360E360Tickets.ps1                    # Feature requests from Entity 360 (dry run; -Apply; -AppName for another 360 app)
+pwsh -File tools/Set-R360GroupRequests.ps1                  # Group requests (dry run; -Apply; -LockSelfService stops user-made groups)
 pwsh -File tools/Set-R360SigningProfileTargets.ps1          # Catch-up: add every existing promotion target to both code-signing profiles
 pwsh -File tools/Watch-R360Summaries.ps1 -Install -Apply    # Until the API key exists: Summarize now via Claude Code on this PC
 ```
@@ -234,7 +290,7 @@ Not scripted: Defender role with Active remediation actions (emergency approvers
 npm ci; npm test                                    # unit tests
 node tools/build-chaos.mjs --check                  # Chaos Monkey scripts match chaos/tests and chaos/lib.ps1
 ```
-About 360 tests. They run on Windows and Linux (a Windows checkout's CRLF line endings are handled).
+About 380 tests. They run on Windows and Linux (a Windows checkout's CRLF line endings are handled).
 
 ### Run it locally, always on (how r360 is hosted today)
 Requirements: Docker Desktop (starts at logon), the PC onboarded to Azure Arc, PowerShell 7.4+ in an elevated window.
@@ -269,8 +325,9 @@ the API 401 and the startup self-checks (managed identity token, GitHub App read
 | S | ServiceNow search: free text, preconfigured and saved queries, GitHub issue per item (docs/servicenow.md) | Built (2026-11-15) |
 | T | Action Templates: named actions (often a script) run on items from a ServiceNow query | Placeholder page (2026-11-15) |
 | 4 | Emergency path: two-person Defender actions, 4 hours, 1 device (Track 1). Intune on-demand remediation (Track 2) and live response not built | Built (2026-11-16) |
-| N | New hire section: Overview as the default page, Fast or slow path, What works where, Licenses by feature with what to buy and cost | Built (2026-11-16) |
-| M | Chaos Monkey: 77 read-only hardening tests as remediation templates, opened from HeatMap 360 | Built (2026-11-26) |
+| N | New hire section: Overview as the default page, Fast or slow path, What works where, Licenses by feature with what to buy and cost | Built (2026-11-16); Start here and Project setup added and the rest moved to Orientation (2026-12-05) |
+| F | Feature requests: R360-CHG tickets from every 360 app through the shared form and `POST /api/tickets` | Built (2026-12-04) |
+| M | Chaos Monkey: 84 read-only hardening tests as remediation templates, opened from HeatMap 360 (post-quantum Q1-Q7) | Built (2026-11-26) |
 | X | Exchange 360 config snapshots stored in a private GitHub repo through r360 | Built (2026-11-26) |
 | H | Local hosting: always-on private Docker container with the Arc managed identity; Azure Container App deactivated | Live (2026-11-15) |
 

@@ -280,8 +280,9 @@ if ($RefreshEnv -or -not (Test-Path -LiteralPath $envFile)) {
   }
   $lines += "R360_PUBLIC_URL=$url"
   $lines += "IDENTITY_ENDPOINT=http://host.docker.internal:$IdentityPort/token"
-  # ServiceNow settings come from Set-R360ServiceNow.ps1, not from the Container App: keep them.
-  if (Test-Path -LiteralPath $envFile) { $lines += @(Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^(SERVICENOW_[A-Z_]+|R360_SERVICENOW_[A-Z_]+)=' }) }
+  # ServiceNow settings (Set-R360ServiceNow.ps1) and the 360 apps allowed to file tickets (Set-R360E360Tickets.ps1) are
+  # local only, not from the Container App: keep them.
+  if (Test-Path -LiteralPath $envFile) { $lines += @(Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^(SERVICENOW_[A-Z_]+|R360_SERVICENOW_[A-Z_]+|R360_TICKET_APPS|R360_WIDGET_ORIGINS)=' }) }
   if ($Apply) {
     $lines += "IDENTITY_HEADER=$((Get-Content -LiteralPath $headerFile -Raw).Trim())"
     Set-Content -LiteralPath $envFile -Value $lines -Encoding utf8NoBOM

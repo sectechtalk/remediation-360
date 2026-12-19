@@ -9,6 +9,7 @@ import { createChanges } from './changes.mjs';
 import { createIntune } from './intune.mjs';
 import { createDeployments } from './deployments.mjs';
 import { createRequests } from './requests.mjs';
+import { createE360Tickets, TICKET_SCOPE, ticketSettings, ticketAppNames, fileOwnTicket } from './e360-tickets.mjs';
 import { createMailbox } from './mailbox.mjs';
 import { createLlm } from './llm.mjs';
 import { createServiceNowSearch } from './servicenow.mjs';
@@ -17,6 +18,8 @@ import { createDefender } from './defender.mjs';
 import { createEmergency, REQUEST_ROLES, APPROVE_ROLES } from './emergency.mjs';
 import { createEx360Snapshots, createSnapshotStore, createTokenVerifier, snapshotSettings } from './ex360-snapshots.mjs';
 import { createOffboard, createEntraWriter, RUN_ROLES as OFFBOARD_RUN_ROLES } from './offboard.mjs';
+import { createGroupRequests, createGroupRequestRouter, createGroupWriter, GROUP_SCOPE, APPROVE_ROLES as GROUP_APPROVE_ROLES } from './groups.mjs';
+import { createExchangeRunner } from './exchange-groups.mjs';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const CACHE_MS = 60000;
@@ -31,7 +34,7 @@ export const SECURITY_HEADERS = {
 
 // Reads are GET. State-changing routes (sign-out, ending a write session, and the writes S3 adds) pass the CSRF guard, and
 // anything that writes Intune goes through write.requireWrite(...).
-export function createApp({ config, sessions, auth, data, github, audit, log = console, fetcher = fetch, now = () => Date.now(), mailbox = null, llm = null, servicenow = null, defender = null, entra = null, ex360 = null }) {
+export function createApp({ config, sessions, auth, data, github, audit, log = console, fetcher = fetch, now = () => Date.now(), mailbox = null, llm = null, servicenow = null, defender = null, entra = null, ex360 = null, e360Verify = null, e360Settings = null, groupWriter = null, exchange = null, groupVerify = null, groupOptions = {} }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -53,6 +56,25 @@ export function createApp({ config, sessions, auth, data, github, audit, log = c
       verify: ex360?.verify || createTokenVerifier({ tenantId: config.tenantId, audiences: settings.audiences, fetcher, now }),
       store: ex360?.store || createSnapshotStore({ settings, github, fetcher }),
     }));
+  }
+
+  const requests = createRequests({ config, github, audit, now, log, mailbox: mailbox || createMailbox({ config, fetcher }), llm: llm || createLlm({ config, fetcher }) });
+  const ticketCfg = e360Settings || ticketSettings(process.env);
+  // Entity 360 feature requests and bug reports: called by the Entity 360 server with the person's bearer token (scope
+  // Tickets.Create), so they sit before the browser sign-in and the CSRF guard. Off while change requests are off.
+  {
+    const settings = ex360?.settings || snapshotSettings(process.env, config);
+    app.use(createE360Tickets({ requests, log, settings: ticketCfg, verify: e360Verify || createTokenVerifier({ tenantId: config.tenantId, audiences: settings.audiences, fetcher, now, scope: TICKET_SCOPE, app: 'the calling app' }) }));
+  }
+
+  // Group requests (server/groups.mjs): Entity 360 files them with the person's bearer token (scope GroupRequests.Create)
+  // and loads the shared decision tree from /widgets/group-builder.js, so both sit before the browser sign-in.
+  const groups = createGroupRequests({ config, audit, github, entra: groupWriter || createGroupWriter({ fetcher }), exchange: exchange || createExchangeRunner(), now, log, ...groupOptions });
+  app.locals.groups = groups;
+  {
+    const settings = ex360?.settings || snapshotSettings(process.env, config);
+    app.use(createGroupRequestRouter({ groups, apps: ticketCfg.apps, origins: ticketCfg.origins, log,
+      verify: groupVerify || createTokenVerifier({ tenantId: config.tenantId, audiences: settings.audiences, fetcher, now, scope: GROUP_SCOPE, app: 'the calling app' }) }));
   }
 
   const sessionOf = req => sessions.get(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
@@ -223,7 +245,6 @@ app.post('/api/changes/promote', approver, run(req => changes.promote(req.r360.u
   app.post('/api/deployments/:target/dispatch', targetParam, deployRunner, run(req => deployments.dispatch(req.r360.user, req.r360roles || [], req.params.target, req.body), 'The run could not be started. Check the audit trail for what happened.'));
 
   // ---- Change requests: email-tracked changes on GitHub issues. Mail is read with the operator's own delegated token. ----
-  const requests = createRequests({ config, github, audit, now, log, mailbox: mailbox || createMailbox({ config, fetcher }), llm: llm || createLlm({ config, fetcher }) });
   const rolesOf = async req => (await resolveRoles(github, req.r360.user.oid)).roles;
   const mailToken = req => () => auth.graphToken(req.r360);
   app.get('/api/requests', run(async req => ({ ...(await requests.list(req.r360.user, { token: mailToken(req), roles: await rolesOf(req) })), fetchedAt: new Date(now()).toISOString() }), 'The change requests could not be read.'));
@@ -233,6 +254,11 @@ app.post('/api/changes/promote', approver, run(req => changes.promote(req.r360.u
   app.post('/api/requests/:number/request-summary', run(async req => requests.requestSummary(req.r360.user, await rolesOf(req), num(req)), 'The summary request could not be made. Check the audit trail for what happened.'));
   app.post('/api/requests/:number/actions', run(async req => requests.actionable(req.r360.user, await rolesOf(req), num(req), { token: mailToken(req) }), 'The action items could not be made. Check the audit trail for what happened.'));
   app.post('/api/requests/:number/close', run(async req => requests.close(req.r360.user, await rolesOf(req), num(req), req.body), 'The change could not be closed. Check the audit trail for what happened.'));
+  // Feature requests (#feedback): any signed-in person, no role or PIM. Files for r360 itself or for a 360 app that links
+  // here because it has no token for r360's API (server/e360-tickets.mjs).
+  const ticketApps = ticketAppNames(ticketCfg);
+  app.get('/api/feedback/apps', (req, res) => res.json({ apps: ticketApps }));
+  app.post('/api/feedback/tickets', run(req => fileOwnTicket(requests, req.r360.user, req.body, ticketApps), 'r360 could not file the ticket. Check the audit trail for what happened.'));
 
   // ---- ServiceNow search: read-only queries; each item shows the change request (GitHub issue) that mentions its number. ----
   const sn = servicenow ? servicenow({ github, requests, audit }) : createServiceNowSearch({ settings: { configured: false }, store: null, github, requests, audit });
@@ -268,6 +294,16 @@ app.post('/api/changes/promote', approver, run(req => changes.promote(req.r360.u
   app.post('/api/offboard', offboarder, run(req => offboard.request(req.r360.user, req.body, { token: offToken(req) }), 'The offboard request could not be run. Check the audit trail for what happened.'));
   app.post('/api/offboard/:id/run', offboarder, run(req => offboard.approve(req.r360.user, req.r360roles || [], eid(req), { token: offToken(req) }), 'The offboard request could not be run. Check the audit trail for what happened.'));
   app.post('/api/offboard/:id/cancel', offboarder, run(req => offboard.cancel(req.r360.user, req.r360roles || [], eid(req), req.body), 'The offboard request could not be cancelled.'));
+
+  // ---- Group requests: the decision tree's spec, approved by a groupApprover, created as the approver ----
+  const groupApprover = write.requireWrite({ roles: GROUP_APPROVE_ROLES });
+  const grpTokens = req => ({ graphToken: () => auth.groupsToken(req.r360write.homeAccountId), exoToken: () => auth.exchangeToken(req.r360write.homeAccountId) });
+  app.get('/api/groups', run(async req => ({ ...(await groups.list(req.r360.user, await rolesOf(req))), fetchedAt: new Date(now()).toISOString() }), 'The group requests could not be read.'));
+  app.post('/api/groups', run(req => groups.file(req.r360.user, req.body, { via: 'Remediation 360' }), 'The group request could not be filed. Check the audit trail for what happened.'));
+  app.post('/api/groups/:id/approve', groupApprover, run(req => groups.approve(req.r360.user, req.r360roles || [], eid(req), grpTokens(req)), 'The group request could not be approved. Check the audit trail for what happened.'));
+  app.post('/api/groups/:id/confirm', groupApprover, run(req => groups.confirmSynced(req.r360.user, req.r360roles || [], eid(req), grpTokens(req)), 'The synced group could not be checked.'));
+  app.post('/api/groups/:id/reject', groupApprover, run(req => groups.reject(req.r360.user, req.r360roles || [], eid(req), req.body), 'The group request could not be rejected.'));
+  app.post('/api/groups/:id/cancel', run(async req => groups.cancel(req.r360.user, await rolesOf(req), eid(req), req.body), 'The group request could not be cancelled.'));
 
   app.get('/api/remediations', cached('remediations', t => data.remediations(t)));
   app.get('/api/fleet', cached('fleet', t => data.fleet(t)));

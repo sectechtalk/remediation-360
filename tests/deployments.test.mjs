@@ -10,7 +10,7 @@ import { loadConfig, publicSettings } from '../server/config.mjs';
 import { ENV } from './fixtures.mjs';
 
 const TENANT = '0f0f0f0f-1111-4222-8333-444444444444';
-const TARGET = { id: 'f360-lab', name: 'Federation 360 lab', repo: 'your-org/f-360', branch: 'main', workflow: 'lab.yml', environment: 'lab', tenantId: TENANT, path: 'lab/terraform' };
+const TARGET = { id: 'f360-lab', name: 'Federation 360 lab', repo: 'your-org/f360', branch: 'main', workflow: 'lab.yml', environment: 'lab', tenantId: TENANT, path: 'lab/terraform' };
 const DOC = JSON.stringify({ version: 1, targets: [TARGET] });
 const config = loadConfig({ ...ENV, R360_DEPLOY_TARGETS: DOC });
 const HEAD = 'a'.repeat(40), OLD = 'b'.repeat(40), MERGE = 'c'.repeat(40);
@@ -21,7 +21,7 @@ const iso = ms => new Date(ms).toISOString();
 
 // ---- R360_DEPLOY_TARGETS ----
 test('deploy targets: a valid document gives frozen targets with defaults', () => {
-  const [t] = parseDeployTargets(JSON.stringify({ version: 1, targets: [{ id: 'f360-lab', repo: 'your-org/f-360', workflow: 'lab.yml', environment: 'lab' }] }), { owner: 'your-org' });
+  const [t] = parseDeployTargets(JSON.stringify({ version: 1, targets: [{ id: 'f360-lab', repo: 'your-org/f360', workflow: 'lab.yml', environment: 'lab' }] }), { owner: 'your-org' });
   assert.equal(t.branch, 'main'); assert.equal(t.name, 'f360-lab'); assert.equal(t.tenantId, null); assert.ok(Object.isFrozen(t));
   assert.deepEqual(parseDeployTargets(DOC, { owner: 'your-org' })[0], { ...TARGET });
 });
@@ -30,7 +30,7 @@ test('deploy targets: fail closed on anything unexpected', () => {
   const bad = (targets, re, extra = {}) => assert.throws(() => parseDeployTargets(JSON.stringify({ version: 1, targets, ...extra }), { owner: 'your-org' }), re);
   assert.throws(() => parseDeployTargets('{nope'), /not valid JSON/);
   assert.throws(() => parseDeployTargets(JSON.stringify({ version: 2, targets: [] })), /version: 1/);
-  bad([{ ...TARGET, repo: 'someoneelse/f-360' }], /must belong to your-org/);
+  bad([{ ...TARGET, repo: 'someoneelse/f360' }], /must belong to your-org/);
   bad([{ ...TARGET, secret: 'x' }], /unknown field/);
   bad([TARGET, TARGET], /duplicate id/);
   bad([{ ...TARGET, workflow: '../evil.yml' }], /workflow/);
@@ -40,15 +40,15 @@ test('deploy targets: fail closed on anything unexpected', () => {
   bad([{ ...TARGET, id: 'Has Caps' }], /needs an id/);
   bad([{ ...TARGET, environment: '' }], /environment/);
   bad(Array.from({ length: 21 }, (_, i) => ({ ...TARGET, id: `t-${i}` })), /at most 20/);
-  assert.equal(sameOwner('your-org/f-360', 'your-org/remediations'), true);
+  assert.equal(sameOwner('your-org/f360', 'your-org/remediations'), true);
   // in config: JSON or base64 JSON; invalid stops the app; none means an empty lane
-  assert.equal(loadConfig({ ...ENV, R360_DEPLOY_TARGETS: DOC }).deployTargets[0].repo, 'your-org/f-360');
+  assert.equal(loadConfig({ ...ENV, R360_DEPLOY_TARGETS: DOC }).deployTargets[0].repo, 'your-org/f360');
   assert.equal(loadConfig({ ...ENV, R360_DEPLOY_TARGETS: Buffer.from(DOC).toString('base64') }).deployTargets[0].id, 'f360-lab');
   assert.deepEqual(loadConfig(ENV).deployTargets, []);
   assert.throws(() => loadConfig({ ...ENV, R360_DEPLOY_TARGETS: JSON.stringify({ version: 1, targets: [{ ...TARGET, repo: 'evil/x' }] }) }), /must belong to your-org/);
   assert.throws(() => loadConfig({ ...ENV, R360_DEPLOY_TARGETS: 'not json!' }), /JSON or base64/);
-  assert.match(publicSettings(loadConfig({ ...ENV, R360_DEPLOY_TARGETS: DOC })).deployTargets, /f360-lab \(your-org\/f-360 lab.yml, environment lab\)/);
-  assert.equal(sameOwner('evil/f-360', 'your-org/remediations'), false);
+  assert.match(publicSettings(loadConfig({ ...ENV, R360_DEPLOY_TARGETS: DOC })).deployTargets, /f360-lab \(your-org\/f360 lab.yml, environment lab\)/);
+  assert.equal(sameOwner('evil/f360', 'your-org/remediations'), false);
 });
 
 // ---- pure helpers ----
@@ -108,12 +108,12 @@ test('audit rows keep runId, and the CSV has a Run column', () => {
 function world(opts = {}) {
   const w = { t: T0, audit: [], merges: [], dispatches: [], jobCalls: 0, auditDown: false, mergeFails: null, ...opts };
   w.runs = opts.runs || [
-    { id: 11, title: 'r360:plan', event: 'pull_request', status: 'completed', conclusion: 'success', headSha: HEAD, url: 'https://github.com/your-org/f-360/actions/runs/11', createdAt: iso(T0 - 6e5), updatedAt: iso(T0 - 5e5), startedAt: iso(T0 - 6e5), actor: 'your-org', attempt: 1, pullNumbers: [5] },
-    { id: 10, title: 'r360:drift', event: 'schedule', status: 'completed', conclusion: 'failure', headSha: OLD, url: 'https://github.com/your-org/f-360/actions/runs/10', createdAt: iso(T0 - 9e6), updatedAt: iso(T0 - 8e6), startedAt: iso(T0 - 9e6), actor: 'your-org', attempt: 1, pullNumbers: [] },
-    { id: 9, title: 'r360:apply', event: 'push', status: 'completed', conclusion: 'success', headSha: OLD, url: 'https://github.com/your-org/f-360/actions/runs/9', createdAt: iso(T0 - 2e7), updatedAt: iso(T0 - 1.9e7), startedAt: iso(T0 - 2e7), actor: 'your-org', attempt: 1, pullNumbers: [] },
+    { id: 11, title: 'r360:plan', event: 'pull_request', status: 'completed', conclusion: 'success', headSha: HEAD, url: 'https://github.com/sectechtalk/f360/actions/runs/11', createdAt: iso(T0 - 6e5), updatedAt: iso(T0 - 5e5), startedAt: iso(T0 - 6e5), actor: 'your-org', attempt: 1, pullNumbers: [5] },
+    { id: 10, title: 'r360:drift', event: 'schedule', status: 'completed', conclusion: 'failure', headSha: OLD, url: 'https://github.com/sectechtalk/f360/actions/runs/10', createdAt: iso(T0 - 9e6), updatedAt: iso(T0 - 8e6), startedAt: iso(T0 - 9e6), actor: 'your-org', attempt: 1, pullNumbers: [] },
+    { id: 9, title: 'r360:apply', event: 'push', status: 'completed', conclusion: 'success', headSha: OLD, url: 'https://github.com/sectechtalk/f360/actions/runs/9', createdAt: iso(T0 - 2e7), updatedAt: iso(T0 - 1.9e7), startedAt: iso(T0 - 2e7), actor: 'your-org', attempt: 1, pullNumbers: [] },
   ];
-  w.pull = { number: 5, state: 'open', merged: false, draft: false, title: 'Add SCIM test app', url: 'https://github.com/your-org/f-360/pull/5', author: 'your-org', branch: 'scim', headSha: HEAD, headRepo: 'your-org/f-360', base: 'main', sameRepo: true, updatedAt: iso(T0), ...(opts.pull || {}) };
-  w.plan = opts.plan === undefined ? { sha: HEAD, add: 3, change: 0, destroy: 0, noChanges: false, url: 'https://github.com/your-org/f-360/pull/5#issuecomment-1' } : opts.plan;
+  w.pull = { number: 5, state: 'open', merged: false, draft: false, title: 'Add SCIM test app', url: 'https://github.com/sectechtalk/f360/pull/5', author: 'your-org', branch: 'scim', headSha: HEAD, headRepo: 'your-org/f360', base: 'main', sameRepo: true, updatedAt: iso(T0), ...(opts.pull || {}) };
+  w.plan = opts.plan === undefined ? { sha: HEAD, add: 3, change: 0, destroy: 0, noChanges: false, url: 'https://github.com/sectechtalk/f360/pull/5#issuecomment-1' } : opts.plan;
   w.github = {
     catalog: async () => ({ approvers: [{ entraObjectId: AARON.oid, upn: AARON.upn, roles: ['author', 'approver', 'admin'] }, { entraObjectId: VIEWER.oid, upn: VIEWER.upn, roles: ['author'] }] }),
     deployRuns: async () => w.runs,
@@ -179,7 +179,7 @@ test('merge: audited intent then ok, squash pinned to the planned head, no secon
   const r = await w.svc.merge(AARON, ['approver'], 'f360-lab', 5, { headSha: HEAD });
   assert.equal(r.ok, true); assert.equal(r.mergeSha, MERGE);
   assert.equal(w.merges.length, 1);
-  assert.equal(w.merges[0].sha, HEAD); assert.equal(w.merges[0].repo, 'your-org/f-360');
+  assert.equal(w.merges[0].sha, HEAD); assert.equal(w.merges[0].repo, 'your-org/f360');
   assert.match(w.merges[0].message, /four-eyes off/);
   assert.deepEqual(ofAction(w, 'deploy.merged').map(x => x.result), ['intent', 'ok']);
   const ok = ofAction(w, 'deploy.merged')[1];
@@ -214,7 +214,7 @@ test('dispatch: plan and drift only, on the target branch, audited', async () =>
   const w = world();
   const r = await w.svc.dispatch(VIEWER, ['author'], 'f360-lab', { mode: 'drift' });
   assert.equal(r.ok, true);
-  assert.deepEqual(w.dispatches, [{ repo: 'your-org/f-360', workflow: 'lab.yml', ref: 'main', inputs: { mode: 'drift' } }]);
+  assert.deepEqual(w.dispatches, [{ repo: 'your-org/f360', workflow: 'lab.yml', ref: 'main', inputs: { mode: 'drift' } }]);
   assert.deepEqual(ofAction(w, 'deploy.dispatched').map(x => x.result), ['intent', 'ok']);
   await assert.rejects(w.svc.dispatch(AARON, ['admin'], 'f360-lab', { mode: 'apply' }), e => e.status === 400, 'apply runs only from a merge');
   await assert.rejects(w.svc.dispatch(AARON, [], 'f360-lab', { mode: 'plan' }), e => e.status === 403);
@@ -232,27 +232,27 @@ test('github: deploy reads and writes mint tokens for the target repository only
     if (u.endsWith('/access_tokens')) { mints.push(body); return json({ token: `tok-${mints.length}`, expires_at: new Date(Date.now() + 3600e3).toISOString() }); }
     if (u.includes('/actions/workflows/lab.yml/runs')) return json({ workflow_runs: [{ id: 1, display_title: 'r360:plan', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: HEAD, html_url: 'https://github.com/r', created_at: iso(T0), updated_at: iso(T0), pull_requests: [{ number: 5 }], triggering_actor: { login: 'your-org' } }] });
     if (u.endsWith('/issues/5/comments?per_page=100')) return json([{ user: { login: 'someone', type: 'User' }, body: `<!-- r360:plan {"v":1,"sha":"${OLD}","add":9} -->` }, { user: { login: 'github-actions[bot]', type: 'Bot' }, body: `<!-- r360:plan {"v":1,"sha":"${HEAD}","add":1,"change":0,"destroy":0} -->`, html_url: 'https://github.com/c' }]);
-    if (u.endsWith('/pulls/5') && method === 'GET') return json({ number: 5, state: 'open', head: { sha: HEAD, ref: 'b', repo: { full_name: 'your-org/f-360' } }, base: { ref: 'main' } });
+    if (u.endsWith('/pulls/5') && method === 'GET') return json({ number: 5, state: 'open', head: { sha: HEAD, ref: 'b', repo: { full_name: 'your-org/f360' } }, base: { ref: 'main' } });
     if (u.endsWith('/pulls/5/merge')) return json({ merged: true, sha: MERGE });
     if (u.endsWith('/dispatches')) return new Response(null, { status: 204 });
     throw new Error(`unexpected ${method} ${u}`);
   };
   const gh = createGitHubApp({ config, miToken: async () => 'VT', fetcher });
-  const runs = await gh.deployRuns('your-org/f-360', 'lab.yml');
+  const runs = await gh.deployRuns('your-org/f360', 'lab.yml');
   assert.deepEqual(runs[0].pullNumbers, [5]); assert.equal(runs[0].title, 'r360:plan'); assert.equal(runs[0].actor, 'your-org');
-  const plan = await gh.deployPlanComment('your-org/f-360', 5);
+  const plan = await gh.deployPlanComment('your-org/f360', 5);
   assert.equal(plan.sha, HEAD, 'only the bot comment counts');
-  assert.deepEqual(mints[0], { repositories: ['f-360'], permissions: { actions: 'read', contents: 'read', metadata: 'read', pull_requests: 'read', checks: 'read' } });
+  assert.deepEqual(mints[0], { repositories: ['f360'], permissions: { actions: 'read', contents: 'read', metadata: 'read', pull_requests: 'read', checks: 'read' } });
   assert.equal(mints.length, 1, 'the read token is cached');
-  const m = await gh.mergeDeployPull({ repo: 'your-org/f-360', number: 5, sha: HEAD, title: 't', message: 'm' });
+  const m = await gh.mergeDeployPull({ repo: 'your-org/f360', number: 5, sha: HEAD, title: 't', message: 'm' });
   assert.equal(m.mergeSha, MERGE);
-  assert.deepEqual(mints[1], { repositories: ['f-360'], permissions: { contents: 'write', pull_requests: 'write', metadata: 'read' } });
+  assert.deepEqual(mints[1], { repositories: ['f360'], permissions: { contents: 'write', pull_requests: 'write', metadata: 'read' } });
   assert.deepEqual(calls.find(c => c.u.endsWith('/merge')).body.sha, HEAD);
-  await gh.dispatchDeployWorkflow({ repo: 'your-org/f-360', workflow: 'lab.yml', ref: 'main', inputs: { mode: 'plan' } });
-  assert.deepEqual(mints[2], { repositories: ['f-360'], permissions: { actions: 'write', metadata: 'read' } });
-  await assert.rejects(gh.deployRuns('evil/f-360', 'lab.yml'), /Refusing repository/);
-  await assert.rejects(gh.deployRuns('your-org/f-360', '../x.yml'), /Refusing workflow/);
-  await assert.rejects(gh.mergeDeployPull({ repo: 'your-org/f-360', number: 5, sha: OLD, title: 't', message: 'm' }), e => e.status === 409);
+  await gh.dispatchDeployWorkflow({ repo: 'your-org/f360', workflow: 'lab.yml', ref: 'main', inputs: { mode: 'plan' } });
+  assert.deepEqual(mints[2], { repositories: ['f360'], permissions: { actions: 'write', metadata: 'read' } });
+  await assert.rejects(gh.deployRuns('evil/f360', 'lab.yml'), /Refusing repository/);
+  await assert.rejects(gh.deployRuns('your-org/f360', '../x.yml'), /Refusing workflow/);
+  await assert.rejects(gh.mergeDeployPull({ repo: 'your-org/f360', number: 5, sha: OLD, title: 't', message: 'm' }), e => e.status === 409);
   assert.equal(mints.length, 4, 'no token was minted for the refused repository');
 });
 

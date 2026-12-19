@@ -190,7 +190,10 @@ function Invoke-R360Graph {
         $next = if ($r.PSObject.Properties['@odata.nextLink']) { $r.'@odata.nextLink' } else { $null }
         $r = if ($next) { Invoke-MgGraphRequest -Method GET -Uri $next -OutputType PSObject } else { $null }
     }
-    , $items.ToArray()
+    # Each item goes down the pipeline on its own, so @(Invoke-R360Graph ... -All) is a flat array (empty when none).
+    # Returning the array as one object (, $items) made @() hold a single nested array: properties were then "missing"
+    # under StrictMode, and Set-R360GroupRequests.ps1 rewrote app registrations from that empty read (fixed 2026-12-13).
+    $items.ToArray()
 }
 
 function Format-R360Check {

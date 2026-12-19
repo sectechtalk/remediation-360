@@ -1,7 +1,7 @@
 // R360_DEPLOY_TARGETS: the deployment targets r360 shows in the Deployments lane. A JSON document, or the same JSON
 // base64-encoded (what tools/Set-R360DeployTargets.ps1 writes, so shell quoting cannot break it). Invalid stops the app.
 //
-// { "version": 1, "targets": [ { "id": "f360-lab", "name": "Federation 360 lab", "repo": "your-org/f-360", "branch": "main",
+// { "version": 1, "targets": [ { "id": "f360-lab", "name": "Federation 360 lab", "repo": "your-org/f360", "branch": "main",
 //     "workflow": "lab.yml", "environment": "lab", "tenantId": "<guid>", "path": "lab/terraform" } ] }
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID = /^[a-z0-9][a-z0-9-]{1,39}$/;

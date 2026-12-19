@@ -14,3 +14,4 @@ logs/
 Thumbs.db
 *.pre-*
 node_modules/
+.cs360-out/

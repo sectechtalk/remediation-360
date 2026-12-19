@@ -1,5 +1,5 @@
 # Security gate (360 standard, 2026-11-15). Runs on every PR, on main, and weekly so new advisories surface.
-# $0: GitHub-hosted runners and free tools only. Actions are pinned to commit SHAs; Dependabot keeps them current.
+# $0: GitHub-hosted runners (free for public repositories) and free tools only. Actions are pinned to commit SHAs; Dependabot keeps them current.
 name: security
 on:
   pull_request:
@@ -33,6 +33,34 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+      # gitleaks itself (MIT), pinned by version and checksum. gitleaks-action needs a licence key once the repo
+      # belongs to an organization; the tool does not. Scans the same commits the action did: the PR's commits, the
+      # pushed commits, or the whole history for scheduled and manual runs.
+      - name: Secret scan (gitleaks)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/gitleaks"
+          rm -rf "$dir" && mkdir -p "$dir"
+          curl -fsSL -o "$dir/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $dir/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/gitleaks.tar.gz" -C "$dir" gitleaks
+          case "$EVENT" in
+            pull_request) range="--no-merges --first-parent $PR_BASE..$PR_HEAD" ;;
+            push)
+              if [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
+                range="-1 $PUSH_AFTER"
+              else
+                range="--no-merges --first-parent $PUSH_BEFORE..$PUSH_AFTER"
+              fi ;;
+            *) range="" ;;
+          esac
+          "$dir/gitleaks" git --redact --no-banner --verbose --exit-code 1 ${range:+--log-opts="$range"} .

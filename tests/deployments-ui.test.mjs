@@ -5,11 +5,11 @@ import { JSDOM } from 'jsdom';
 // Renders public/deployments.js in jsdom with a fake api: target card, plan pill, merge and dispatch buttons and their gates.
 const HEAD = 'a'.repeat(40);
 const DATA = { fetchedAt: '2026-11-12T06:00:00Z', fourEyes: 'off', targets: [{
-  id: 'f360-lab', name: 'Federation 360 lab', repo: 'your-org/f-360', repoUrl: 'https://github.com/your-org/f-360', branch: 'main', workflow: 'lab.yml',
-  workflowUrl: 'https://github.com/your-org/f-360/actions/workflows/lab.yml', environment: 'lab', tenantId: null, path: 'lab/terraform', error: null, auditNote: null,
-  lastApply: { state: 'succeeded', at: '2026-11-12T05:00:00Z', url: 'https://github.com/your-org/f-360/actions/runs/9' },
-  drift: { state: 'drift', at: '2026-11-12T04:00:00Z', url: 'https://github.com/your-org/f-360/actions/runs/10' },
-  changes: [{ number: 5, title: 'Add SCIM app', url: 'https://github.com/your-org/f-360/pull/5', author: 'your-org', headSha: HEAD, updatedAt: '2026-11-12T05:30:00Z',
+  id: 'f360-lab', name: 'Federation 360 lab', repo: 'your-org/f360', repoUrl: 'https://github.com/sectechtalk/f360', branch: 'main', workflow: 'lab.yml',
+  workflowUrl: 'https://github.com/sectechtalk/f360/actions/workflows/lab.yml', environment: 'lab', tenantId: null, path: 'lab/terraform', error: null, auditNote: null,
+  lastApply: { state: 'succeeded', at: '2026-11-12T05:00:00Z', url: 'https://github.com/sectechtalk/f360/actions/runs/9' },
+  drift: { state: 'drift', at: '2026-11-12T04:00:00Z', url: 'https://github.com/sectechtalk/f360/actions/runs/10' },
+  changes: [{ number: 5, title: 'Add SCIM app', url: 'https://github.com/sectechtalk/f360/pull/5', author: 'your-org', headSha: HEAD, updatedAt: '2026-11-12T05:30:00Z',
     plan: { state: 'succeeded', counts: { add: 3, change: 1, destroy: 0, noChanges: false }, commentUrl: 'https://github.com/c', runUrl: 'javascript:alert(1)' }, canMerge: true, blockedReason: null }],
   runs: [{ id: 11, kind: 'plan', outcome: 'succeeded', event: 'pull_request', actor: 'your-org', headSha: HEAD, url: 'https://github.com/r/11', startedAt: '2026-11-12T05:30:00Z', updatedAt: '2026-11-12T05:31:00Z', pullNumbers: [5] }],
 }] };

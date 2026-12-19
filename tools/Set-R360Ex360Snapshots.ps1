@@ -86,10 +86,14 @@ try {
         if ($Apply) { Invoke-R360Graph -Method PATCH -Uri "/v1.0/applications/$($web.id)" -Body @{ identifierUris = @($uris + $uri) } | Out-Null; & $note 'Entra' "$($cfg.AppWeb) Application ID URI" 'ADDED' $uri }
         else { & $note 'Entra' "$($cfg.AppWeb) Application ID URI" 'WOULD ADD' $uri }
     } else { & $note 'Entra' "$($cfg.AppWeb) Application ID URI" 'OK' $uri }
-    $scopes = @(& $prop (& $prop $web 'api') 'oauth2PermissionScopes')
-    $scope = $scopes | Where-Object value -EQ $scopeName | Select-Object -First 1
+    # Read the scopes as raw JSON and send every existing one back unchanged: Graph refuses the PATCH
+    # (CannotDeleteOrUpdateEnabledEntitlement) if an enabled scope is missing or differs in any field.
+    $apiRaw = (Invoke-MgGraphRequest -Method GET -Uri "/v1.0/applications/$($web.id)?`$select=api" -OutputType Json | ConvertFrom-Json -AsHashtable).api
+    $scopes = @(if ($apiRaw -and $apiRaw.oauth2PermissionScopes) { $apiRaw.oauth2PermissionScopes })
+    & $note 'Entra' "$($cfg.AppWeb) existing scopes" 'INFO' (($scopes | ForEach-Object { $_.value }) -join ', ')
+    $scope = $scopes | Where-Object { $_.value -eq $scopeName } | Select-Object -First 1
     if (-not $scope) {
-        $scope = [pscustomobject]@{
+        $scope = [ordered]@{
             id = [guid]::NewGuid().ToString(); value = $scopeName; type = 'Admin'; isEnabled = $true
             adminConsentDisplayName = 'Save and read Exchange 360 config snapshots'
             adminConsentDescription = 'Lets Exchange 360 send read-only configuration snapshots to r360 and read them back, as the signed-in user.'

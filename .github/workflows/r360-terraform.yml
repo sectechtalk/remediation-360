@@ -75,8 +75,8 @@ jobs:
       TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
       TFVARS_JSON: ${{ inputs.tfvars-json }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ inputs.terraform-version }}
           terraform_wrapper: false
@@ -91,9 +91,12 @@ jobs:
 
       - name: Plan
         id: plan
+        env:
+          # Inputs reach the script as environment variables, never as text pasted into it (template injection).
+          MODE: ${{ inputs.mode }}
         run: |
           set +e
-          terraform plan -input=false -no-color -detailed-exitcode -lock=${{ inputs.mode == 'drift' && 'false' || 'true' }} -out=tfplan > plan.txt 2>&1
+          terraform plan -input=false -no-color -detailed-exitcode -lock="$([ "$MODE" = drift ] && echo false || echo true)" -out=tfplan > plan.txt 2>&1
           code=$?
           set -e
           cat plan.txt
@@ -106,7 +109,7 @@ jobs:
             exitCode: $code}' plan.json > counts.json
           echo "counts=$(cat counts.json)" >> "$GITHUB_OUTPUT"
           {
-            echo "### Terraform ${{ inputs.mode }}: $(jq -r '"\(.add) to add, \(.change) to change, \(.destroy) to destroy"' counts.json)"
+            echo "### Terraform ${MODE}: $(jq -r '"\(.add) to add, \(.change) to change, \(.destroy) to destroy"' counts.json)"
             echo '<details><summary>Plan output</summary>'; echo; echo '```'; head -c 60000 plan.txt; echo '```'; echo '</details>'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -161,8 +164,8 @@ jobs:
       TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
       TFVARS_JSON: ${{ inputs.tfvars-json }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ inputs.terraform-version }}
           terraform_wrapper: false

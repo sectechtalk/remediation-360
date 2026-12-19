@@ -7,11 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { CHAOS_TESTS, chaosPreset } from '../public/chaos.js';
 import { validateMeta, folderError } from '../server/remediation-schema.mjs';
 
-test('77 tests with unique ids in three tiers (19 probes, 23 this-machine, 35 AD checks)', () => {
-  assert.equal(CHAOS_TESTS.length, 77);
-  assert.equal(new Set(CHAOS_TESTS.map(t => t[0])).size, 77);
+test('84 tests with unique ids in three tiers (23 probes, 26 this-machine, 35 AD checks)', () => {
+  assert.equal(CHAOS_TESTS.length, 84);
+  assert.equal(new Set(CHAOS_TESTS.map(t => t[0])).size, 84);
   const n = tier => CHAOS_TESTS.filter(t => t[1] === tier).length;
-  assert.deepEqual([n('probe'), n('local'), n('ad')], [19, 23, 35]);
+  assert.deepEqual([n('probe'), n('local'), n('ad')], [23, 26, 35]);
 });
 
 test('every template is a valid remediation that never remediates and runs the real test', async () => {

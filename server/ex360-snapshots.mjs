@@ -30,8 +30,9 @@ export function snapshotSettings(env = process.env, config = {}) {
 
 const b64urlDecode = s => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
 
-/** Verifies an Entra access token for r360's API. Returns { oid, upn, name } or throws with status 401/403. */
-export function createTokenVerifier({ tenantId, audiences, fetcher = fetch, now = () => Date.now() }) {
+/** Verifies an Entra access token for r360's API. Returns { oid, upn, name, appId } or throws with status 401/403. */
+// scope: the delegated permission the token must carry; app: the calling app's name, for messages.
+export function createTokenVerifier({ tenantId, audiences, fetcher = fetch, now = () => Date.now(), scope = SNAPSHOT_SCOPE, app = 'Exchange 360' }) {
   let keys = null;
   let keysAt = 0;
   async function jwks(force = false) {
@@ -55,16 +56,16 @@ export function createTokenVerifier({ tenantId, audiences, fetcher = fetch, now 
     const ok = createVerify('RSA-SHA256').update(`${parts[0]}.${parts[1]}`).verify(createPublicKey({ key: { kty: jwk.kty, n: jwk.n, e: jwk.e }, format: 'jwk' }), b64urlDecode(parts[2]));
     if (!ok) throw deny('The token signature is not valid.');
     const t = Math.floor(now() / 1000);
-    if (typeof claims.exp !== 'number' || claims.exp < t - 60) throw deny('The token has expired. Sign in to Exchange 360 again.');
+    if (typeof claims.exp !== 'number' || claims.exp < t - 60) throw deny(`The token has expired. Sign in to ${app} again.`);
     if (typeof claims.nbf === 'number' && claims.nbf > t + 60) throw deny('The token is not valid yet.');
     if (claims.tid !== tenantId) throw deny('The token is from another tenant.', 403);
     const issuers = [`https://login.microsoftonline.com/${tenantId}/v2.0`, `https://sts.windows.net/${tenantId}/`];
     if (!issuers.includes(claims.iss)) throw deny('The token issuer is not this tenant.', 403);
     if (!audiences.includes(claims.aud)) throw deny('The token is not for r360.', 403);
     const scopes = String(claims.scp || '').split(' ');
-    if (!scopes.includes(SNAPSHOT_SCOPE)) throw deny(`The token does not carry the ${SNAPSHOT_SCOPE} permission. An admin grants it to the Exchange 360 app registration.`, 403);
+    if (!scopes.includes(scope)) throw deny(`The token does not carry the ${scope} permission. An admin grants it to the ${app} app registration.`, 403);
     if (!/^[0-9a-f-]{36}$/i.test(claims.oid || '')) throw deny('The token has no user.', 403);
-    return { oid: claims.oid.toLowerCase(), upn: claims.preferred_username || claims.upn || '', name: claims.name || '' };
+    return { oid: claims.oid.toLowerCase(), upn: claims.preferred_username || claims.upn || '', name: claims.name || '', appId: String(claims.azp || claims.appid || '').toLowerCase() };
   };
 }
 

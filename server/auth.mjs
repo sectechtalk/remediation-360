@@ -3,6 +3,7 @@ import { ConfidentialClientApplication, CryptoProvider } from '@azure/msal-node'
 import { FIC_AUDIENCE } from './identity.mjs';
 import { DEFENDER_SCOPES } from './defender.mjs';
 import { OFFBOARD_SCOPES } from './offboard.mjs';
+import { GROUP_GRAPH_SCOPES, EXO_SCOPES } from './groups.mjs';
 
 // Entra-only sign-in to r360-web: auth code + PKCE, server-side confidential client whose client assertion is a
 // managed-identity token (federated identity credential). No secret, certificate or key. Tokens stay in server memory.
@@ -111,6 +112,16 @@ export function createAuth({ config, miToken, msal = {} }) {
     catch (e) { await removeAccount(client, result.account?.homeAccountId).catch(() => {}); throw e; }
     return result;
   };
+  // A token for other scopes from the same write sign-in (no new prompt once r360-write has admin consent for them).
+  const writeScoped = async (homeAccountId, scopes, what) => {
+    const account = writeCca && await writeCca.getTokenCache().getAccountByHomeId(homeAccountId);
+    if (!account) throw Object.assign(new Error('The write session is gone. Elevate again.'), { status: 403 });
+    try { return (await writeCca.acquireTokenSilent({ account, scopes })).accessToken; }
+    catch (e) {
+      const consent = /AADSTS65001|consent/i.test(String(e.errorMessage || e.message));
+      throw Object.assign(new Error(consent ? `r360-write has no admin consent for ${what} yet. Run tools\\Set-R360GroupRequests.ps1 -Apply, then end the write session and elevate again.` : `Microsoft Entra did not issue a token for ${what}. End the write session and elevate again.`), { status: 403 });
+    }
+  };
   return {
     writeConfigured: Boolean(writeCca),
     async beginSignIn(session) {
@@ -169,6 +180,10 @@ export function createAuth({ config, miToken, msal = {} }) {
         throw Object.assign(new Error(consent ? 'r360-write has no admin consent for the offboard permissions yet. Run tools\\Add-R360OffboardPermissions.ps1, then end the write session and elevate again.' : 'Microsoft Entra did not issue a token for offboarding. End the write session and elevate again.'), { status: 403 });
       }
     },
+    // Group requests: the approver's write sign-in, silently exchanged for the group-creation Graph scopes, or for Exchange
+    // Online (distribution lists and mail-enabled security groups). Fails closed with the fix when consent is missing.
+    async groupsToken(homeAccountId) { return writeScoped(homeAccountId, GROUP_GRAPH_SCOPES, 'the group creation permissions'); },
+    async exchangeToken(homeAccountId) { return writeScoped(homeAccountId, EXO_SCOPES, 'Exchange Online (Exchange.Manage)'); },
     async endWrite(homeAccountId) { await removeAccount(writeCca, homeAccountId); },
     async signOut(session) {
       await removeAccount(cca, session.homeAccountId);

@@ -37,7 +37,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Docker engine is not running. Start Docker Des
 if ($os -ne 'linux') { throw "Docker is in $os container mode. Switch Docker Desktop to Linux containers." }
 $dockerCfg = Join-Path $HOME '.docker/config.json'
 if (-not ((Test-Path $dockerCfg) -and ((Get-Content $dockerCfg -Raw) -match '"ghcr\.io"'))) {
-    throw 'Docker is not logged in to ghcr.io. Run: gh auth token | docker login ghcr.io -u your-org --password-stdin'
+    throw 'Docker is not logged in to ghcr.io. Run: gh auth token | docker login ghcr.io -u (gh api user --jq .login) --password-stdin'
 }
 $acct = Invoke-R360Az -Arguments @('account', 'show') -AllowFailure
 if (-not $acct) { throw 'az is not signed in. Run: az login' }
@@ -71,7 +71,7 @@ try {
         docker build --pull -t $ref . | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'docker build failed.' }
         docker push $ref | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw 'docker push failed. If ghcr said denied, the ghcr.io login lacks write:packages. Run: gh auth refresh -h github.com -s write:packages,read:packages; gh auth token | docker login ghcr.io -u your-org --password-stdin' }
+        if ($LASTEXITCODE -ne 0) { throw 'docker push failed. If ghcr said denied, the ghcr.io login lacks write:packages. Run: gh auth refresh -h github.com -s write:packages,read:packages; gh auth token | docker login ghcr.io -u (gh api user --jq .login) --password-stdin' }
     }
 }
 finally { Pop-Location }
@@ -89,7 +89,11 @@ $testPull = {
     catch { $false }
 }
 if (-not $WhatIfPreference -and -not (& $testPull)) {
-    $settings = "https://github.com/users/sectechtalk/packages/container/$($repoPath.Split('/')[-1])/settings"
+    # The image owner may be a user or an organization (your-org became an organization); their package pages differ.
+    $owner = $repoPath.Split('/')[0]
+    $ownerType = try { (Invoke-RestMethod "https://api.github.com/users/$owner").type } catch { 'User' }
+    $ownerPath = if ($ownerType -eq 'Organization') { "orgs/$owner" } else { "users/$owner" }
+    $settings = "https://github.com/$ownerPath/packages/container/$($repoPath.Split('/')[-1])/settings"
     Write-Warning "The package is private, so $($cfg.ContainerApp) cannot pull it without a stored secret."
     Write-Warning "Open $settings > Danger Zone > Change visibility > Public. The image holds code only, no secrets."
     Start-Process $settings

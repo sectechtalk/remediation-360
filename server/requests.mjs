@@ -52,12 +52,12 @@ export function validateCreate(body) {
   return { title, org, description };
 }
 
-export function issueBody({ number, title, org, description, user, mailbox, at }) {
+export function issueBody({ number, title, org, description, user, mailbox, at, via = 'r360' }) {
   return [
     `**${changeNumber(number)}**: ${inline(title, 200)}`, '',
     `| | |`, `|---|---|`,
     `| Requesting organization | ${inline(org, 120)} |`,
-    `| Opened by | ${inline(user.name || user.upn, 120)} (${inline(user.upn, 200)}) in r360 |`,
+    `| Opened by | ${inline(user.name || user.upn, 120)} (${inline(user.upn, 200)}) in ${inline(via, 60)} |`,
     `| Opened | ${pt(at)} |`,
     `| Mailbox | ${inline(mailbox, 200)} |`, '',
     description ? `### Description\n\n${mdSafe(description, 4000)}\n` : '',
@@ -65,6 +65,25 @@ export function issueBody({ number, title, org, description, user, mailbox, at }
     'Summaries and action items are posted here by r360. Close the change from r360.', '',
     requestBlock({ org: String(org).slice(0, 120), openedByOid: user.oid }),
   ].join('\n');
+}
+
+// A feature request or bug report filed from Entity 360's Feature requests page (server/e360-tickets.mjs).
+export const APP_TICKET_KINDS = { feature: 'Feature request', bug: 'Bug report' };
+export function validateAppTicket(body) {
+  const b = body && typeof body === 'object' ? body : {};
+  const kind = String(b.kind ?? '');
+  const title = String(b.title ?? '').trim();
+  const summary = String(b.summary ?? '').trim();
+  const description = String(b.description ?? '').trim();
+  const page = String(b.page ?? '').trim();
+  const bad = [];
+  if (!APP_TICKET_KINDS[kind]) bad.push('Type must be feature or bug.');
+  if (title.length < 4 || title.length > 180) bad.push('Title must be 4 to 180 characters.');
+  if (summary.length > 300) bad.push('Short description must be at most 300 characters.');
+  if (description.length < 10 || description.length > 3800) bad.push('Details must be 10 to 3800 characters.');
+  if (page.length > 120) bad.push('Page must be at most 120 characters.');
+  if (bad.length) throw new ChangeError(400, bad.join(' '), bad);
+  return { kind, title, summary, description, page };
 }
 
 export const subjectLine = (number, title) => `[${changeNumber(number)}] ${String(title).slice(0, 150)}`;
@@ -214,6 +233,27 @@ export function createRequests({ config, github, audit, mailbox, llm, now = () =
     return { number: issue.number, changeNumber: changeNumber(issue.number), url: issue.url, mailbox: config.changeMailbox, subject: subjectLine(issue.number, v.title), ...(warning ? { warning } : {}) };
   }
 
+  // Filed by another 360 app with the person's own Entra token (no r360 role needed: the token proves who they are, and
+  // the calling app decides who may open its page). Same R360-CHG number, issue, audit and mailbox tracking as create().
+  async function fileFromApp(user, body, { app = 'Entity 360', via = app } = {}) {
+    enabled();
+    const t = validateAppTicket(body);
+    const title = `${app} ${t.kind === 'bug' ? 'bug' : 'feature'}: ${t.title}`;
+    const description = [`Type: ${APP_TICKET_KINDS[t.kind]}`, t.page ? `Page: ${t.page}` : null, t.summary ? `Short description: ${t.summary}` : null, '', t.description].filter(x => x !== null).join('\n');
+    await intent(user, { action: 'request.created', target: config.changeRepo, detail: { title, org: app, via } });
+    let issue;
+    try {
+      issue = await github.createIssue({ title, body: `Creating change request from ${app}...\n\n${requestBlock({ org: app, openedByOid: user.oid })}`, labels: [CHANGE_LABEL] });
+      const at = new Date(now()).toISOString();
+      await github.updateIssue({ number: issue.number, title: subjectLine(issue.number, title), body: issueBody({ number: issue.number, title, org: app, description, user, mailbox: config.changeMailbox, at, via }) });
+    } catch (e) {
+      await done(user, { action: 'request.created', result: 'failed', target: config.changeRepo, reason: String(e.message).slice(0, 300) });
+      throw ghFail(e, 'create the change request');
+    }
+    const warning = await done(user, { action: 'request.created', result: 'ok', target: changeNumber(issue.number), prNumber: issue.number, githubRequestId: issue.githubRequestId, detail: { org: app, via, kind: t.kind } });
+    return { number: issue.number, changeNumber: changeNumber(issue.number), url: issue.url, mailbox: config.changeMailbox, subject: subjectLine(issue.number, title), ...(warning ? { warning } : {}) };
+  }
+
   async function matchedMails(number, issue, token) {
     const { messages, truncated } = await mailbox.messagesSince(await token(), new Date(Date.parse(issue.createdAt) - 3600000).toISOString());
     return { mails: messages.filter(m => m.numbers.has(number)), truncated };
@@ -298,5 +338,5 @@ ${summaryRequestBlock({ by: user.upn })}` });
     return { number, changeNumber: changeNumber(number), state: i.state, url: i.url, ...(warning ? { warning } : {}) };
   }
 
-  return { list, sync, create, summarize, actionable, close, requestSummary };
+  return { list, sync, create, fileFromApp, summarize, actionable, close, requestSummary };
 }

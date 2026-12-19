@@ -110,8 +110,8 @@ test('ServiceNow: Search shows "Searching ServiceNow…" while it runs, then the
 
 test('Deployments: Merge and apply shows "Merging…", then the exact error from the server', async () => {
   const d = deferred();
-  const target = { id: 'f360-lab', name: 'Lab', repo: 'your-org/f-360', repoUrl: 'https://github.com/your-org/f-360', branch: 'main', workflow: 'lab.yml', environment: 'lab', drift: { state: 'clean' }, runs: [],
-    changes: [{ number: 7, title: 'Add app', headSha: 'abcdef0123456789', canMerge: true, plan: { state: 'succeeded', counts: { add: 1, change: 0, destroy: 0 } }, url: 'https://github.com/your-org/f-360/pull/7' }] };
+  const target = { id: 'f360-lab', name: 'Lab', repo: 'your-org/f360', repoUrl: 'https://github.com/sectechtalk/f360', branch: 'main', workflow: 'lab.yml', environment: 'lab', drift: { state: 'clean' }, runs: [],
+    changes: [{ number: 7, title: 'Add app', headSha: 'abcdef0123456789', canMerge: true, plan: { state: 'succeeded', counts: { add: 1, change: 0, destroy: 0 } }, url: 'https://github.com/sectechtalk/f360/pull/7' }] };
   const api = async (path, refresh, init = {}) => (init.method ? d.p : { fetchedAt: '2026-11-21T00:00:00Z', targets: [target] });
   const session = { me: { roles: ['admin'], write: { active: true } } };
   const ui = createDeploymentsUi({ el, pill: (t, c) => el('span', { className: `pill ${c}`, textContent: t }), api, view: () => $('#view'), fmtTime: v => v, session });
@@ -134,11 +134,13 @@ const BUTTONS = {
   'deployments.js': { count: 2, labels: ['Starting the plan…', 'Starting the drift check…', 'Merging…', 'Refreshing…'] },
   'emergency.js': { count: 7, labels: ['Searching Defender…', 'Sending the request…', 'Approving and running in Defender…', 'Cancelling…', 'Rejecting…', 'Checking Defender…'] },
   'offboard.js': { count: 5, labels: ['Opening sign-in…', 'Reading the person from Entra…', 'Sending the request…', 'Running: disable, revoke, provision, verify…', 'Running the request…', 'Cancelling…'] },
+  'groups.js': { count: 6, labels: ['Opening sign-in…', 'Approving and creating…', 'Approving…', 'Rejecting…', 'Looking for the synced group in Entra…', 'Cancelling…', 'Copied'] },
   'requests.js': { count: 10, labels: ['Copied', 'Getting a change number…', 'Summarizing…', 'Requesting a summary…', 'Finding action items…', 'Shown below', 'Reading the mailbox…', 'Checking the mailbox…'] },
   'servicenow.js': { count: 4, labels: ['Creating the issue…', 'Searching ServiceNow…', 'Saving…', 'Deleting…'] },
   'page-sections.js': { count: 1, labels: ['Expand all', 'Collapse all'] }, // relabels itself and opens or closes every section at once
   'table.js': { count: 2, labels: [] }, // sort and filter: the table redraws, or the filter menu opens, at once
-  'index.html': { count: 7, labels: [] }, // section headers, theme, Menu: instant; Sign out: leaving() from app.js
+  'favorites.js': { count: 3, labels: [] }, // star, Hide menu, remove-from-bar: the star fills, the rail goes or the bar redraws at once
+  'index.html': { count: 8, labels: [] }, // section headers, theme, Menu: instant; Sign out: leaving() from app.js
 };
 const BUTTON_RE = /el\('button'|ael\('button'|createElement\('button'\)|<button/g;
 

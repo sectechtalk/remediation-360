@@ -1,3 +1,4 @@
+import { portalLinks, portalLink } from './portal-links.js';
 // New hire: the pages a new owner of the pipeline reads first. Static content only (no API calls), so these pages
 // work even before the operator has any r360 role. Overview is the page r360 opens on.
 // Facts here match docs/guides/whats-supported.md and docs/guides/fast-or-slow-path.md; change them together.
@@ -134,7 +135,8 @@ export function pathsPage({ el }) {
       el('li', {}, ...rich(el, 'A second person with the **emergencyApprover** role opens the same page within 4 hours and clicks **Approve and run now**. r360 sends it to Defender as that person.')),
       el('li', {}, ...rich(el, 'Watch the status on the request. When an isolation or app restriction is no longer needed, ask for the release from the same card.')),
       el('li', {}, ...rich(el, 'Follow up with a slow-path remediation if the problem could come back.'))),
-    p('Live response (running a script on the PC right now) is not offered in r360 yet. Use the [Microsoft Defender portal](https://security.microsoft.com/machines) for it, then record what you did in a [Change request](#requests).'),
+    p('Live response (running a script on the PC right now) is not offered in r360 yet. Use the Microsoft Defender portal for it (Portal links, below), then record what you did in a [Change request](#requests).'),
+    portalLinks(el, portalLink(el, 'https://security.microsoft.com/machines', 'Microsoft Defender portal: devices')),
     el('h2', { textContent: 'A middle option: run one remediation now' }),
     p('Intune can also run an existing remediation on one PC immediately (Run remediation, a preview feature). It still needs everything the slow path needs (join state, license, enrollment, signed scripts), but skips the schedule. r360 does not offer it yet; use the Intune admin center for it.'),
     el('p', { className: 'muted' }, ...rich(el, `Full guide: [fast-or-slow-path.md](${GUIDE_DOCS}/fast-or-slow-path.md). What each PC can use: [What works where](#support).`)),
@@ -313,7 +315,82 @@ export function licensesPage({ el }) {
   ];
 }
 
+// ---------- How signing works ----------
+// Facts match your-org/remediations .github/workflows/sign-and-verify.yml, tools/Sign-RemediationPackage.ps1 and
+// docs/guides/code-signing.md; change them together.
+export const SIGNING_CERT = { subject: 'CN=SecTechTalk r360 Code Signing', name: 'r360-codesign', thumbprint: '00000000000000000000000000000000000000F1', expires: '2029-10-26' };
+export const TSAS = ['DigiCert', 'Sectigo', 'Microsoft', 'GlobalSign'];
+
+export const SIGN_FLOW = [
+  ['Merge', 'A reviewed change merges to main of the remediations repo. Only the r360 GitHub App can merge there, so only approved code reaches this step.'],
+  ['Hash the script', 'The CI job "Sign (Key Vault HSM)" normalizes detect.ps1 and remediate.ps1 (UTF-8, CRLF) and computes a SHA-256 hash of each.'],
+  ['Key Vault signs the hash', 'jsign sends only the hash to Key Vault as the Entra app r360-ci-signer (GitHub OIDC, no secret). The HSM signs it with the r360-codesign key and returns the signature. The key never leaves the HSM.'],
+  ['Ask for a timestamp', `jsign sends a hash of that signature (not the script, not the key) to a timestamp authority (TSA): ${TSAS[0]} first, and if it does not answer, ${TSAS.slice(1, -1).join(', then ')}, then ${TSAS.at(-1)}.`],
+  ['TSA signs the time', 'The TSA returns a token that says "this signature existed at this time", signed with the TSA\'s own certificate. The run fails if no TSA answers.'],
+  ['Write the signature block', 'Our signature, our public certificate and the TSA token are appended to the script as "# SIG # Begin signature block". The files and a signed manifest become the artifact signed-<commit>.'],
+  ['Verify', 'The CI job "Verify (Windows Authenticode)" checks every signature on Windows. Then r360 checks the manifest again before it lets you publish.'],
+  ['Publish', 'r360 sends Intune the exact signed bytes with "Enforce script signature check" on. Intune stores one copy.'],
+];
+
+export const CHECK_FLOW = [
+  ['Download', 'The Intune Management Extension on each PC downloads the same signed file. There is one signed copy for every PC, not one per PC.'],
+  ['Not edited?', 'Windows hashes the script again and compares it with the signed hash. One changed character and the check fails.'],
+  ['Trusted signer?', 'Our certificate must be in the PC\'s Trusted Root and Trusted Publishers stores. The two Intune certificate profiles put it there; r360 widens them with every publish.'],
+  ['Signed in time?', 'Windows checks the TSA token: the TSA\'s certificate chains to a trusted root, and the stamped time is inside our certificate\'s validity.'],
+  ['Run or refuse', 'All checks pass: the script runs. Any check fails: nothing runs and Intune reports an error for that PC.'],
+];
+
+export const SIGNING_PARTIES = [
+  ['Key Vault (HSM)', 'A hash of each script', 'The script itself. The private key never leaves it.'],
+  ['Timestamp authority', 'A hash of our signature', 'The script, the key, the company name'],
+  ['GitHub Actions', 'The scripts and a Key Vault token valid about an hour, for the sign operation only', 'The private key'],
+  ['r360', 'The signed artifact, to verify and publish', 'Any signing right. r360 never signs.'],
+  ['Each PC', 'The signed script and our public certificate', 'The private key'],
+];
+
+export const SIGNING_FAQ = [
+  ['Why a timestamp?', 'Without one, Windows judges a signature against today\'s date, so every script would stop running the day our certificate expires (' + SIGNING_CERT.expires + '). With one, Windows asks "was the certificate valid when this was signed?", and the answer stays yes.'],
+  ['How can another TSA step in?', 'A TSA is a notary for time, not a signer. It does not sign the script and never holds our key. Every trusted TSA\'s stamp means the same thing, so any of the four can stand in for another. A TSA "fails" only when its web service is down, slow or throttling; jsign then signs again and asks the next one. Each script carries exactly one timestamp, and the manifest records which TSA gave it.'],
+  ['Does each PC get its own signed copy?', 'No. One signed file per script, stored once in Intune. A signature belongs to the file, not to a PC, so every PC checks the same bytes itself.'],
+  ['Are signed scripts stored in git?', 'No. Git holds the unsigned source, and r360 refuses a script that already has a signature block. Signed copies live in the CI artifact signed-<commit> (kept 90 days) and in Intune for as long as the remediation exists. The next merge signs a fresh copy.'],
+  ['Can a PC outside Intune run them?', 'A Windows PC can, if our certificate is in its Trusted Root and Trusted Publishers stores (for example by Group Policy). Set the execution policy to `AllSigned` to enforce the check. r360 does not deliver scripts to those PCs.'],
+  ['What about Linux?', 'Authenticode is a Windows format. PowerShell on Linux cannot check it, and Linux never enforces script signatures. Linux needs its own model (a detached signature from the same Key Vault key, checked with `openssl` before running) and its own scripts. Intune has no Remediations for Linux.'],
+  ['What if CI cannot run?', 'A merge then produces no signed artifact, so the change stops at Merged and Publish stays blocked. Scripts already in Intune keep running. Nothing unsigned can be published.'],
+  ['What happens near expiry?', 'Key Vault emails 60 days before ' + SIGNING_CERT.expires + '. Make a new certificate, deploy both certificates through the Intune profiles during the overlap, switch the pinned thumbprint, then remove the old profile.'],
+];
+
+export function signingPage({ el }) {
+  const p = text => el('p', {}, ...rich(el, text));
+  const flow = steps => el('ol', { className: 'guide-flow' }, ...steps.map(([name, text], i) => el('li', { className: 'guide-flow-step' },
+    el('span', { className: 'guide-flow-num', textContent: String(i + 1) }),
+    el('span', { className: 'guide-flow-name', textContent: name }),
+    el('span', { className: 'guide-flow-text', textContent: text }))));
+  const table = el('div', { className: 'tablewrap guide-table' }, el('table', {},
+    el('thead', {}, el('tr', {}, ...['Who', 'Receives', 'Never receives'].map(h => el('th', { scope: 'col', textContent: h })))),
+    el('tbody', {}, ...SIGNING_PARTIES.map(([who, gets, never]) => el('tr', {}, el('th', { scope: 'row', textContent: who }), el('td', { textContent: gets }), el('td', { textContent: never }))))));
+  return [
+    el('h1', { textContent: 'How signing works' }),
+    el('p', { className: 'guide-lead', textContent: 'Every script r360 publishes is signed after review and checked on every PC before it runs. Signing proves who wrote it and that nobody changed it. The timestamp keeps that proof valid after the certificate expires.' }),
+    el('div', { className: 'cards guide-cards' },
+      el('div', { className: 'card' }, el('h2', { textContent: 'The certificate' }),
+        p(`\`${SIGNING_CERT.subject}\`, named \`${SIGNING_CERT.name}\` in the r360 Key Vault. Self-signed, RSA 3072, valid to **${SIGNING_CERT.expires}**. Thumbprint \`${SIGNING_CERT.thumbprint}\`.`)),
+      el('div', { className: 'card' }, el('h2', { textContent: 'The key' }),
+        p('Made inside the Key Vault **HSM** and marked non-exportable. Nobody, including admins, can download it. It can only be asked to sign a hash.')),
+      el('div', { className: 'card' }, el('h2', { textContent: 'Who signs' }),
+        p('Only the remediations repo\'s CI, only on **main**, as the Entra app `r360-ci-signer` with no secret. r360 itself never signs; it only checks.'))),
+    el('h2', { textContent: 'Signing: once per merge' }),
+    flow(SIGN_FLOW),
+    el('h2', { textContent: 'Checking: on every PC, every run' }),
+    flow(CHECK_FLOW),
+    el('h2', { textContent: 'Who sees what' }),
+    table,
+    el('h2', { textContent: 'Questions people ask' }),
+    el('dl', { className: 'guide-terms' }, ...SIGNING_FAQ.flatMap(([q, a]) => [el('dt', { textContent: q }), el('dd', {}, ...rich(el, a))])),
+    el('p', { className: 'muted' }, ...rich(el, `Certificate profiles and which PCs have them: [Certificates](#certificates). Full guide: [code-signing.md](${GUIDE_DOCS}/code-signing.md).`)),
+  ];
+}
+
 export function createGuideUi({ el, pill, view }) {
   const show = build => view().replaceChildren(el('div', { className: 'guide' }, ...build({ el, pill })));
-  return { overview: () => show(overviewPage), paths: () => show(pathsPage), support: () => show(supportPage), licenses: () => show(licensesPage) };
+  return { overview: () => show(overviewPage), paths: () => show(pathsPage), support: () => show(supportPage), licenses: () => show(licensesPage), signing: () => show(signingPage) };
 }

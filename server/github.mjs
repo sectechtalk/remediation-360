@@ -471,7 +471,7 @@ export function parsePlanBlock(body) {
 }
 
 // approvers.json: fail closed when missing or invalid (design section 5).
-export const APPROVER_ROLES = ['author', 'approver', 'emergencyApprover', 'admin'];
+export const APPROVER_ROLES = ['author', 'approver', 'emergencyApprover', 'groupApprover', 'admin'];
 export function parseApprovers(text) {
   if (text == null) throw new Error('approvers.json is missing on main');
   const j = JSON.parse(text);

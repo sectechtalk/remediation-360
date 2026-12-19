@@ -18,11 +18,11 @@ const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const navViews = new Set([...html.matchAll(/data-view="([a-z]+)"/g)].map(m => m[1]));
 
-test('New hire is the first rail section, above Change, with Overview first', () => {
+test('New hire is the first rail section (Start here, Project setup, Feature requests), then Orientation with Overview first', () => {
   const sections = [...html.matchAll(/data-section="([a-z-]+)"/g)].map(m => m[1]);
-  assert.deepEqual(sections, ['new-hire', 'change', 'roll-out', 'govern']);
-  const first = [...html.matchAll(/data-view="([a-z]+)"/g)].slice(0, 4).map(m => m[1]);
-  assert.deepEqual(first, ['overview', 'paths', 'support', 'licenses']);
+  assert.deepEqual(sections, ['new-hire', 'orientation', 'change', 'roll-out', 'govern']);
+  const first = [...html.matchAll(/data-view="([a-z]+)"/g)].slice(0, 7).map(m => m[1]);
+  assert.deepEqual(first, ['start', 'setup', 'feedback', 'overview', 'paths', 'support', 'licenses']);
 });
 
 test('r360 opens on Overview: no hash and unknown pages both route to it', () => {
@@ -31,7 +31,7 @@ test('r360 opens on Overview: no hash and unknown pages both route to it', () =>
   assert.match(app, /Object\.hasOwn\(VIEWS, name\) \? name : DEFAULT_VIEW/);
 });
 
-for (const [page, heading] of [['overview', 'Welcome to Remediation 360'], ['paths', 'Fast or slow path'], ['support', 'What works where'], ['licenses', 'Licenses by feature']]) {
+for (const [page, heading] of [['overview', 'Welcome to Remediation 360'], ['paths', 'Fast or slow path'], ['support', 'What works where'], ['licenses', 'Licenses by feature'], ['signing', 'How signing works']]) {
   test(`${page}: renders, links only to real pages, no em dashes`, () => {
     ui[page]();
     assert.equal(view().querySelector('h1').textContent, heading);
@@ -103,4 +103,33 @@ test('Licenses by feature: every row says what to buy, the tiers cheapest first,
   const head = [...view().querySelectorAll('.guide-table-wide thead th')].map(t => t.textContent);
   assert.deepEqual(head.slice(1, 4), ['What to buy', 'Tiers, cheapest first', 'Estimated cost per month']);
   assert.match(view().textContent, new RegExp(`pricing pages on ${PRICES_CHECKED}`));
+});
+
+const { createNewHireUi } = await import('../public/newhire.js');
+const nh = createNewHireUi({ el, view });
+for (const [page, heading] of [['start', 'Start here'], ['setup', 'Project setup']]) {
+  test(`New hire > ${heading}: routed, renders, links only to real pages, no em dashes`, () => {
+    assert.match(app, new RegExp(`  ${page}: \\(\\) => newHireUi\\.${page}\\(\\),`));
+    nh[page]();
+    assert.equal(view().querySelector('h1').textContent, heading);
+    for (const a of view().querySelectorAll('a[href^="#"]')) assert.ok(navViews.has(a.getAttribute('href').slice(1)), `${a.textContent} -> ${a.getAttribute('href')}`);
+    assert.doesNotMatch(view().textContent, /—/, 'house style: no em dashes');
+  });
+}
+test('Project setup gives the port and the update command', () => {
+  nh.setup();
+  assert.match(view().textContent, /http:\/\/localhost:3660/);
+  assert.match(view().textContent, /Install-R360Local\.ps1 -Update -Apply/);
+});
+
+test('How signing works: both flows, the pinned certificate and the answers people ask for', async () => {
+  const { SIGN_FLOW, CHECK_FLOW, SIGNING_CERT, SIGNING_FAQ, TSAS } = await import('../public/guide.js');
+  ui.signing();
+  assert.equal(view().querySelectorAll('.guide-flow').length, 2);
+  assert.equal(view().querySelectorAll('.guide-flow-step').length, SIGN_FLOW.length + CHECK_FLOW.length);
+  assert.match(SIGNING_CERT.thumbprint, /^[0-9A-F]{40}$/);
+  assert.match(view().textContent, new RegExp(SIGNING_CERT.thumbprint));
+  assert.deepEqual(TSAS, ['DigiCert', 'Sectigo', 'Microsoft', 'GlobalSign']);
+  for (const q of ['Why a timestamp?', 'How can another TSA step in?', 'Are signed scripts stored in git?', 'What about Linux?']) assert.ok(SIGNING_FAQ.some(([x]) => x === q), q);
+  assert.ok(navViews.has('signing'));
 });

@@ -1,4 +1,5 @@
 import { busyStatus } from './busy.js';
+import { portalLinks, portalLink } from './portal-links.js';
 // Emergency (the fast path): ask for one Defender action on one device, a second person approves, r360 runs it in
 // Defender as the approver. The server decides and enforces everything; this page only shows state and sends requests.
 const DEFENDER_DEVICES = 'https://security.microsoft.com/machines';
@@ -104,7 +105,7 @@ export function createEmergencyUi({ el, pill, api, view, fmtTime, session }) {
       el('h3', {}, `${e.id}  `, pill(e.state, STATE_CLS[e.state] || 'muted'), e.selfApproved ? pill('self-approved', 'bad') : null),
       el('dl', { className: 'kv' }, ...[
         ['Action', `${e.actionLabel}${params ? ` (${params})` : ''}`],
-        ['Device', el('span', {}, `${e.device} `, el('a', { href: DEFENDER_DEVICES, target: '_blank', rel: 'noopener', textContent: 'Defender devices' }))],
+        ['Device', e.device],
         ['Reason', e.reason],
         ['Asked by', `${e.requesterUpn}, ${fmtTime(e.requestedAt)}`],
         e.state === 'pending' ? ['Expires', fmtTime(e.expiresAt)] : null,
@@ -113,7 +114,8 @@ export function createEmergencyUi({ el, pill, api, view, fmtTime, session }) {
         e.error ? ['Error', e.error] : null,
         e.closedBy ? ['Closed by', `${e.closedBy}: ${e.closedReason}`] : null,
       ].filter(Boolean).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, v)])),
-      buttons.length ? el('div', { className: 'toolbar' }, ...buttons) : null, msg);
+      buttons.length ? el('div', { className: 'toolbar' }, ...buttons) : null, msg,
+      portalLinks(el, portalLink(el, DEFENDER_DEVICES, 'Defender devices')));
   }
 
   // Federation 360 opens #emergency/device?name=<device>&action=isolate to contain a leaver's device.

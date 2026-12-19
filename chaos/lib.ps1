@@ -431,6 +431,89 @@ function Get-HttpAnswer {
 }
 #endregion
 
+#region Tls
+# Sends one TLS ClientHello for the given version and reads the first answer, without finishing the handshake and
+# without any login. The hello is built here byte by byte, so it does not depend on which TLS versions this machine's
+# own Schannel allows. Returns 'accepted' (a ServerHello at that version or lower), 'refused' (an alert, a closed or
+# reset connection, or no answer) or 'unreachable' (the port does not accept a connection).
+function Test-TlsHello {
+    param([Parameter(Mandatory = $true)][string]$Target, [Parameter(Mandatory = $true)][int]$Port, [Parameter(Mandatory = $true)][ValidateSet('1.0', '1.1', '1.2')][string]$Version)
+    $minor = @{ '1.0' = 1; '1.1' = 2; '1.2' = 3 }[$Version]
+    $u16 = { param([int]$v) [byte](($v -shr 8) -band 0xff), [byte]($v -band 0xff) }
+    $suites = @(0xc014, 0xc013, 0xc00a, 0xc009, 0x0039, 0x0033, 0x0035, 0x002f, 0x000a)
+    if ($minor -eq 3) { $suites = @(0xc030, 0xc02f, 0xc02c, 0xc02b, 0x009d, 0x009c) + $suites }
+    $ext = New-Object -TypeName System.Collections.Generic.List[byte]
+    $ip = $null
+    if (-not [System.Net.IPAddress]::TryParse($Target, [ref]$ip)) {
+        $name = [System.Text.Encoding]::ASCII.GetBytes($Target)
+        $ext.AddRange([byte[]](@(0, 0) + (& $u16 ($name.Length + 5)) + (& $u16 ($name.Length + 3)) + @(0) + (& $u16 $name.Length) + $name))
+    }
+    $ext.AddRange([byte[]]@(0x00, 0x0a, 0x00, 0x08, 0x00, 0x06, 0x00, 0x1d, 0x00, 0x17, 0x00, 0x18)) # supported groups
+    $ext.AddRange([byte[]]@(0x00, 0x0b, 0x00, 0x02, 0x01, 0x00)) # EC point formats
+    if ($minor -eq 3) {
+        $sig = @(0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0403, 0x0503, 0x0603, 0x0201, 0x0203)
+        $ext.AddRange([byte[]](@(0x00, 0x0d) + (& $u16 (2 * $sig.Count + 2)) + (& $u16 (2 * $sig.Count)) + @($sig | ForEach-Object { & $u16 $_ })))
+    }
+    $random = New-Object -TypeName byte[] -ArgumentList 32
+    $rng = New-Object -TypeName System.Security.Cryptography.RNGCryptoServiceProvider
+    $rng.GetBytes($random)
+    $rng.Dispose()
+    $body = New-Object -TypeName System.Collections.Generic.List[byte]
+    $body.AddRange([byte[]]@(3, $minor))
+    $body.AddRange($random)
+    $body.Add(0) # no session id
+    $body.AddRange([byte[]]((& $u16 (2 * $suites.Count)) + @($suites | ForEach-Object { & $u16 $_ })))
+    $body.AddRange([byte[]]@(1, 0)) # no compression
+    $body.AddRange([byte[]](& $u16 $ext.Count))
+    $body.AddRange($ext)
+    $hs = [byte[]](@(1, 0) + (& $u16 $body.Count) + $body.ToArray())
+    $hello = [byte[]](@(0x16, 3, 1) + (& $u16 $hs.Length) + $hs)
+    $c = New-Object -TypeName System.Net.Sockets.TcpClient
+    try {
+        $iar = $c.BeginConnect($Target, $Port, $null, $null)
+        if (-not $iar.AsyncWaitHandle.WaitOne(3000)) { return 'unreachable' }
+        $c.EndConnect($iar)
+        $s = $c.GetStream()
+        $s.ReadTimeout = 5000
+        $s.WriteTimeout = 5000
+        $s.Write($hello, 0, $hello.Length)
+        $buf = New-Object -TypeName byte[] -ArgumentList 11
+        $n = 0
+        while ($n -lt 11) {
+            $r = $s.Read($buf, $n, 11 - $n)
+            if ($r -le 0) { break }
+            $n += $r
+        }
+        # Record type 22 (handshake), handshake type 2 (ServerHello), then the version the server picked.
+        if ($n -ge 11 -and $buf[0] -eq 0x16 -and $buf[5] -eq 2 -and $buf[9] -eq 3 -and $buf[10] -le $minor) { return 'accepted' }
+        return 'refused'
+    } catch [System.Net.Sockets.SocketException] {
+        return 'unreachable'
+    } catch {
+        $null = $_
+        return 'refused'
+    } finally {
+        $c.Close()
+    }
+}
+
+# TLS 1.0 and 1.1 against each target on one port. A TLS 1.2 hello first proves the port speaks TLS; a target that
+# does not answer it cannot be judged. Returns the targets that accept an old version, and those that could not be tested.
+function Test-LegacyTlsVersion {
+    param([Parameter(Mandatory = $true)][string[]]$Targets, [Parameter(Mandatory = $true)][int]$Port, [switch]$SkipClosed)
+    $accept = @(); $cannot = @(); $tested = 0
+    foreach ($t in $Targets) {
+        $modern = Test-TlsHello -Target $t -Port $Port -Version '1.2'
+        if ($modern -eq 'unreachable' -and $SkipClosed) { Add-Detail "${t}:${Port}: closed, nothing to test"; continue }
+        if ($modern -ne 'accepted') { Add-Detail "${t}:${Port}: TLS 1.2 $modern, so the port cannot be judged"; $cannot += $t; continue }
+        $tested++
+        $old = foreach ($v in '1.0', '1.1') { $a = Test-TlsHello -Target $t -Port $Port -Version $v; Add-Detail "${t}:${Port}: TLS $v $a"; if ($a -eq 'accepted') { "TLS $v" } }
+        if (@($old).Count -gt 0) { $accept += "$t ($(@($old) -join ', '))" }
+    }
+    [pscustomobject]@{ Accept = $accept; Cannot = $cannot; Tested = $tested }
+}
+#endregion
+
 #region Ca
 # Enterprise CAs published in AD, with their host names, published templates and CES addresses.
 function Get-EnterpriseCa {

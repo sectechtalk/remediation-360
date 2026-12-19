@@ -5,6 +5,12 @@
 :root { --accent: #a14a12; --accent-strong: #a14a12; --accent-soft: #fbeadf; --accent-ink: #ffffff; --radius: 8px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent: #e8955a; --accent-strong: #e8955a; --accent-soft: #3a2416; --accent-ink: #2a1404; } }
 :root[data-theme="dark"] { --accent: #e8955a; --accent-strong: #e8955a; --accent-soft: #3a2416; --accent-ink: #2a1404; }
+/* Remediation 360 palette: page, panel, line, text and table-stripe colours tinted toward the copper accent, so no two 360 apps
+   share a background. Generated in OKLCH from the accent hue. Text and status colours keep 4.5:1 (WCAG AA) on --bg, --surface,
+   --surface-2 and both table stripes, and the accent keeps 4.5:1 on --bg and the panels, in light and dark. Table in the PR (2026-12-05). */
+:root{--bg:#fdefe8;--surface:#fffbfa;--surface-2:#fbebe3;--line:#e8d4cb;--fg:#2a1a11;--muted:#70594e;--code-bg:#f9ebe4;--row-odd:#f9e9e2;--row-even:#f5e2d9}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d100a;--surface:#271912;--surface-2:#301f17;--line:#412e24;--fg:#f0e3dd;--muted:#c0a69a;--code-bg:#20140d;--row-odd:#2e1d15;--row-even:#36241a}}
+:root[data-theme="dark"]{--bg:#1d100a;--surface:#271912;--surface-2:#301f17;--line:#412e24;--fg:#f0e3dd;--muted:#c0a69a;--code-bg:#20140d;--row-odd:#2e1d15;--row-even:#36241a}
 
 * { box-sizing: border-box; }
 html, body { min-height: 100%; }
@@ -215,3 +221,61 @@ th button:focus-visible { outline-offset: 1px; }
 .page-section-body { padding-left: 14px; }
 .btn.sections-all { margin: 0 0 8px; }
 .toolbar > .btn.sections-all { margin: 0; }
+
+/* Favorite pages and the Hide menu button (public/favorites.js). */
+.fav-strip { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); background: var(--surface); border-bottom: 1px solid var(--line); }
+.rail-hide { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.rail-hide svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.favorites-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fav-heading { flex: none; font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.fav-empty { font-size: var(--text-sm); color: var(--muted); }
+.fav-list { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: thin; min-width: 0; }
+.fav-item { display: flex; align-items: center; flex: none; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.fav-link { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; color: var(--fg); font-size: var(--text-sm); text-decoration: none; white-space: nowrap; border-radius: 999px; }
+.fav-link:hover { color: var(--accent); }
+.fav-link svg { width: 15px; height: 15px; }
+.fav-link[aria-current="page"] { color: var(--accent); font-weight: var(--weight-semibold); }
+.fav-item:has(.fav-link[aria-current="page"]) { border-color: var(--accent); background: var(--accent-soft); }
+.fav-remove { width: 24px; height: 24px; margin-right: 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: var(--text-md); line-height: 1; cursor: pointer; }
+.fav-remove:hover { background: var(--surface); color: var(--crit); }
+.fav-star { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; margin-left: 8px; padding: 0; vertical-align: middle; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.fav-star:hover { background: var(--surface-2); color: var(--fg); }
+.fav-star svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; }
+.fav-star.is-on { color: #d99a00; } .fav-star.is-on svg { fill: currentColor; }
+.fav-star:focus-visible, .fav-link:focus-visible, .fav-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 681px) { body.rail-hidden .shell { grid-template-columns: minmax(0, 1fr); } body.rail-hidden .rail { display: none; } }
+@media (max-width: 680px) { .rail-hide, .fav-heading { display: none; } .fav-strip { position: static; } }
+
+/* Feature requests (#feedback): the shared r360 ticket form (public/widgets/ticket-form.js), the same one other 360 apps load. */
+.r360-ticket-app { display: grid; gap: 6px; max-width: 360px; margin: 6px 0 14px; font-weight: 500; }
+.r360-ticket-form { display: grid; gap: 14px; max-width: 760px; }
+.r360-ticket-form label { display: grid; gap: 6px; font-weight: 500; }
+.r360-ticket-form input[type=text], .r360-ticket-form textarea, .r360-ticket-form select, .r360-ticket-app select { width: 100%; padding: 8px 10px; }
+.r360-ticket-form textarea { resize: vertical; }
+.r360-ticket-kind { border: 0; padding: 0; margin: 0; display: flex; gap: 22px; flex-wrap: wrap; }
+.r360-ticket-kind legend { font-weight: 500; margin-bottom: 6px; }
+.r360-ticket-kind label { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.r360-ticket-actions { display: flex; gap: 10px; }
+.r360-ticket-ok { color: var(--ok); } .r360-ticket-warn { color: var(--warn); } .r360-ticket-bad { color: var(--crit); }
+/* Portal links (360 standard, 2026-12-07): admin-portal links sit at the bottom of their section, after all other content
+   and action buttons, in their own sub-section titled "Portal links:" (public/portal-links.js). */
+.portal-links-block { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.portal-links-label { margin: 0; font-weight: 600; color: var(--fg); }
+.portal-links-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Group requests: the shared decision tree (public/widgets/group-builder.js) */
+.r360-gb-path { padding-left: 1.2rem; }
+.r360-gb-path li { margin: .25rem 0; }
+.r360-gb-q { color: var(--muted); }
+.r360-gb-question { margin: .75rem 0 .25rem; }
+.r360-gb-help, .r360-gb-feature span, .r360-gb-field small { color: var(--muted); }
+.r360-gb-options, .r360-gb-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.r360-gb-features { display: grid; gap: .4rem; margin: .5rem 0; }
+.r360-gb-outcome { border-left: 3px solid var(--accent); padding: .25rem .75rem; margin: .75rem 0; }
+.r360-gb-details { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 40rem; gap: .75rem; margin: .75rem 0; }
+.r360-gb-field { display: flex; flex-direction: column; gap: .25rem; }
+.r360-gb-checks { display: flex; flex-wrap: wrap; gap: .75rem; border: 1px solid var(--line); padding: .5rem; }
+.r360-gb-code { white-space: pre-wrap; overflow-x: auto; max-height: 28rem; background: var(--surface-2); border: 1px solid var(--line); padding: .75rem; font-size: var(--text-xs); }
+.r360-gb-problems, .r360-gb-bad { color: var(--crit); }
+.r360-gb-ok { color: var(--ok); }
+.r360-gb-warn { color: var(--warn); }
