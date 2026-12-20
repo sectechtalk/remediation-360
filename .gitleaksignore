@@ -1,0 +1,12 @@
+# False positives in this repository's own history, found by the weekly whole-history secret scan (2026-12-19):
+# setting names, placeholder vault names, fake test values and script calls. None is a secret.
+7be89fed089f8e37d1c6fcda2ac39e237a5f7910:public/nav-sections.js:generic-api-key:3
+7be89fed089f8e37d1c6fcda2ac39e237a5f7910:tests/servicenow.test.mjs:generic-api-key:168
+7be89fed089f8e37d1c6fcda2ac39e237a5f7910:tests/servicenow.test.mjs:generic-api-key:172
+7be89fed089f8e37d1c6fcda2ac39e237a5f7910:tests/servicenow.test.mjs:generic-api-key:175
+7be89fed089f8e37d1c6fcda2ac39e237a5f7910:tests/deployments.test.mjs:generic-api-key:102
+7be89fed089f8e37d1c6fcda2ac39e237a5f7910:tools/Install-R360Local.ps1:generic-api-key:55
+e852ebba956ca960a80e1d92caba29e62d2450d8:tests/logic.test.mjs:generic-api-key:21
+10b3871862c3fe4ef7e394f1e08298d3c8eefdf5:tools/Set-R360CiSigningConfig.ps1:generic-api-key:61
+e852ebba956ca960a80e1d92caba29e62d2450d8:tools/New-R360GitHubApp.ps1:generic-api-key:91
+e852ebba956ca960a80e1d92caba29e62d2450d8:tools/Test-R360Prereqs.ps1:generic-api-key:177
